@@ -8,12 +8,13 @@ import { audio } from './audio.js';
 import { clamp, smooth } from './kit.js';
 
 // Each journey ends in its own finale. In `open` journeys the child may start at any world; otherwise worlds unlock one by one.
-const JOURNEYS = [{ worlds: ['meadow', 'forest', 'reef', 'peaks', 'sky'] }];
+const JOURNEYS = [{ worlds: ['meadow', 'forest', 'reef', 'peaks', 'sky'] }, { worlds: ['town', 'race', 'jungle'], open: true }];
 const ORDER = JOURNEYS.flatMap((j) => j.worlds), WIPE = 1.6;
 const journeyOf = (i) => JOURNEYS.find((j) => j.worlds.includes(ORDER[i])), firstOf = (i) => ORDER.indexOf(journeyOf(i).worlds[0]), isLast = (i) => journeyOf(i).worlds.at(-1) === ORDER[i];
 const isOpen = (i) => journeyOf(i).open || i === firstOf(i) || i <= save.unlocked || save.done.includes(ORDER[i - 1]);
 // Where a flight can stop to become a puzzle, in flight seconds. Each visit to a world uses the next one, so the picture changes.
-const STOPS = { meadow: [0, 9, 24, 11.5, 19.5], forest: [0, 20.8, 4.5, 10], reef: [0, 17, 5.5, 14], peaks: [0, 18.5, 7.5], sky: [0, 23.2, 6, 13] };
+const STOPS = { meadow: [0, 9, 24, 11.5, 19.5], forest: [0, 20.8, 4.5, 10], reef: [0, 17, 5.5, 14], peaks: [0, 18.5, 7.5], sky: [0, 23.2, 6, 13],
+  town: [0, 21.3, 13.2, 7, 15.8], race: [0, 24, 5.3, 16.6], jungle: [0, 25.6, 8.4, 20.2] };
 const $ = (id) => document.getElementById(id);
 const store = { get() { try { return JSON.parse(localStorage.getItem('into-the-picture')) ?? {}; } catch { return {}; } }, set(v) { try { localStorage.setItem('into-the-picture', JSON.stringify(v)); } catch { /* private mode */ } } };
 const save = { unlocked: 0, at: 0, done: [], count: 40, muted: false, placed: {}, view: {}, ...store.get() };

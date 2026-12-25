@@ -1,7 +1,10 @@
 # Into the Picture
 
 A 3D jigsaw game for children of about 5 to 8. Solve the picture, it comes alive, and the camera flies into it.
-Five worlds: Sunny Meadow, Mushroom Forest, Coral Reef, Candy Peaks, Sky Islands.
+Two journeys, eight worlds:
+
+1. Sunny Meadow, Mushroom Forest, Coral Reef, Candy Peaks, Sky Islands (unlocked one by one)
+2. Rhyme Town, Turbo Track, Jungle Dash (all open from the start)
 
 ## Play
 
@@ -28,7 +31,7 @@ The default is `SPEED` in `src/main.js`.
 | `src/puzzle/` | cutting the pieces, the board, dragging and snapping |
 | `src/engine/` | rendering, per-world light and fog, the smooth camera rail |
 | `src/kit.js` | shared modelling kit |
-| `src/worlds/` | the five worlds; `WORLD_GUIDE.md` explains how to add one |
+| `src/worlds/` | the eight worlds; `WORLD_GUIDE.md` explains how to add one |
 | `src/audio.js` | all music and sounds |
 
 ## Checking changes
@@ -38,7 +41,7 @@ The default is `SPEED` in `src/main.js`.
     node tools/shot.mjs meadow check      # draw calls, triangles, camera comfort, collisions
     node tools/flows.mjs                  # puzzle edge cases: wrong drops, touch, resume, rotation, seamless opening
     node tools/play.mjs 40 1 1280 800     # plays a round with a real mouse, screenshots at each step
-    node tools/journey.mjs                # whole journey in a real window, times every frame (about 5 minutes)
+    node tools/journey.mjs                # first journey in a real window, times every frame (`5 7` for the second)
 
 ## Pictures
 
