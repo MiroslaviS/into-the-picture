@@ -1,5 +1,6 @@
 // Where Pip can hide: position, size, and the flight seconds between which he is in plain view.
-// Found with `node tools/spots.mjs find <world>`, checked by eye with `show`. Every world needs one place after its last stop (STOPS in main.js).
+// Found with `node tools/spots.mjs find <world>`, checked by eye with `show`. Every world needs one place after its last stop (STOPS in main.js),
+// also one near the middle for phones held upright: `node tools/narrow.mjs` lists how long he is in view.
 export const SPOTS = {
   meadow: [
     { p: [3.43,1.78,-8.86], s: 2.97, from: 0, to: 3.75 },
@@ -7,6 +8,8 @@ export const SPOTS = {
     { p: [5.52,3.27,-52.08], s: 2, from: 9.25, to: 13.75 },
     { p: [-2.42,6.43,-67.1], s: 0.86, from: 16.75, to: 18.25 },
     { p: [-20.22,-13.49,-128.65], s: 5.9, from: 21.25, to: 25 },
+    { p: [-3.31,3.49,-55.93], s: 1.46, from: 12.25, to: 15.25 },
+    { p: [-2.8,-13.28,-152.82], s: 4.37, from: 22, to: 29.5 },
     { p: [14.98,-13.1,-165.59], s: 5.6, from: 22, to: 29.5 },
   ],
   forest: [
@@ -14,6 +17,7 @@ export const SPOTS = {
     { p: [6.79,2.43,-28.37], s: 2, from: 4, to: 10 },
     { p: [-3.75,0.1,-43.39], s: 0.95, from: 11.5, to: 16 },
     { p: [-6.45,7.1,-96.12], s: 3.62, from: 18.25, to: 22.75 },
+    { p: [6.31,0.22,-105.48], s: 4.34, from: 19, to: 25.75 },
     { p: [-8.4,16.32,-119.96], s: 3.95, from: 25.75, to: 30.25 },
   ],
   reef: [
@@ -27,6 +31,7 @@ export const SPOTS = {
     { p: [4.27,4.82,-29.84], s: 1.17, from: 7, to: 9.25 },
     { p: [-9.69,0.6,-109.27], s: 3.97, from: 15.25, to: 19 },
     { p: [7.24,0.51,-119.38], s: 3.9, from: 14.5, to: 19.75 },
+    { p: [-18.87,2.43,-149.49], s: 5.84, from: 16, to: 22.75 },
     { p: [-6.5,13.99,-145.17], s: 2.71, from: 19, to: 24.25 },
   ],
   sky: [
@@ -35,6 +40,7 @@ export const SPOTS = {
     { p: [10.68,-0.2,-89.01], s: 3.86, from: 13, to: 19 },
     { p: [-12.78,-1.26,-134.37], s: 5.19, from: 18.25, to: 23.5 },
     { p: [12.69,0.36,-171.85], s: 5.79, from: 22, to: 28.75 },
+    { p: [6.54,-0.65,-176.02], s: 6.08, from: 22, to: 28.75 },
     { p: [12.69,13.07,-169.75], s: 2.95, from: 26.5, to: 34 },
   ],
   town: [
@@ -55,5 +61,6 @@ export const SPOTS = {
     { p: [-6.13,1.16,-134.97], s: 5.66, from: 13.5, to: 16.75 },
     { p: [-10.56,0.02,-198.92], s: 4.27, from: 23.5, to: 31 },
     { p: [-10.15,1.15,-203.61], s: 2.3, from: 28, to: 34 },
+    { p: [1.1,0.07,-199.5], s: 1.7, from: 29, to: 34 },
   ],
 };

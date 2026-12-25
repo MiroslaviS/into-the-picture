@@ -46,8 +46,15 @@ function loadWorld(i) {
 function keepOnly(...keep) { for (const [id, p] of worlds) if (!keep.includes(id)) { worlds.delete(id); p.then((w) => w.dispose(), () => {}); } }
 const viewOf = (i) => (save.view[ORDER[i]] | 0) % STOPS[ORDER[i]].length;
 function setWorld(i, w) { idx = i; stopAt = STOPS[ORDER[i]][viewOf(i)]; world = w; stage.use(w); hidePip(); time = 6; document.documentElement.style.setProperty('--accent', w.def.theme.accent); }
+/** a camera that sees what this screen will show during the flight */
+function screenCam() { const F = Math.tan((world.def.fov ?? 50) * Math.PI / 360), a = W / H, c = new THREE.PerspectiveCamera(Math.atan(a > PICTURE_ASPECT ? F * PICTURE_ASPECT / a : F) * 360 / Math.PI, a, 0.1, 600); c.updateProjectionMatrix(); return c; }
 /** Pip waits at one of the places that come after today's stop; the next visit uses the next place. */
-function hidePip() { const later = (n) => SPOTS[ORDER[idx]].filter((s) => s.to > stopAt + n), all = later(6).length ? later(6) : later(2.5); pipSpot = all[(save.view[ORDER[idx]] | 0) % all.length]; world.pip.place(pipSpot); pipSeen = false; $('pip').classList.remove('found', 'near'); }
+function hidePip() {
+  const cam = screenCam(), v = new THREE.Vector3();
+  // seconds in view from now on, on this very screen: an upright phone sees much less to the sides
+  const secs = (s) => { let n = 0; for (let t = Math.max(s.from, stopAt + 0.5); t <= s.to; t += 0.25) { world.path.apply(cam, t); v.set(s.p[0], s.p[1] + s.s * 0.55, s.p[2]).project(cam); if (v.z < 1 && Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.88) n += 0.25; } return n; };
+  const list = SPOTS[ORDER[idx]].map((s) => ({ s, n: secs(s) })), most = Math.max(...list.map((x) => x.n)), good = list.filter((x) => x.n >= Math.min(3, most)), late = good.filter((x) => x.s.to > stopAt + 6), all = late.length ? late : good;
+  pipSpot = all[(save.view[ORDER[idx]] | 0) % all.length].s; world.pip.place(pipSpot); pipSeen = false; $('pip').classList.remove('found', 'near'); }
 const wipeColors = (w) => { stage.grade.uniforms.wa.value.set(w.def.wipe[0]).convertLinearToSRGB(); stage.grade.uniforms.wb.value.set(w.def.wipe[1]).convertLinearToSRGB(); };
 /** resolves when clock (seconds of the running phase) reaches s; s may be a function */
 const until = (s) => new Promise((ok) => { wake = { s, ok }; });
@@ -145,7 +152,7 @@ function foundPip(x, y) {
 }
 /** While the child does the puzzle: looks ahead for things in plain view for the hand to point at. One ray at a time, so dragging stays smooth. */
 async function planHints(stopAt, out, going) {
-  const cam = stage.camera.clone(), rc = new THREE.Raycaster(), p = new THREE.Vector3(), d = new THREE.Vector3(), solid = [], pause = () => new Promise((r) => setTimeout(r, 30)); world.scene.updateMatrixWorld(true);
+  const cam = screenCam(), rc = new THREE.Raycaster(), p = new THREE.Vector3(), d = new THREE.Vector3(), solid = [], pause = () => new Promise((r) => setTimeout(r, 30)); world.scene.updateMatrixWorld(true);
   world.scene.traverse((o) => { if (o.isMesh && !o.userData.noHit && !o.material.transparent) solid.push(o); });
   const fits = (h, t) => { world.path.apply(cam, t); point(h, p); const dist = p.distanceTo(cam.position), r = h.radius / (dist * Math.tan(cam.fov * Math.PI / 360)); d.copy(p).project(cam); return dist < (h.maxDist ?? 90) && d.z < 1 && Math.abs(d.x) < 0.82 && d.y > -0.8 && d.y < 0.68 && r > 0.045 && r < 0.75 ? r - Math.hypot(d.x, d.y) * 0.15 : -1; };
   const clear = async (h, t) => { for (const s of [t, t + 1.8]) { await pause(); if (!going()) return false; world.path.apply(cam, s); point(h, p); const dist = p.distanceTo(cam.position); rc.set(cam.position, d.copy(p).sub(cam.position).normalize()); rc.far = dist; const x = rc.intersectObjects(solid, false)[0]; if (x && x.distance <= dist - h.radius * 1.7) return false; /* its own body does not count */ } return true; };

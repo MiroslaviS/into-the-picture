@@ -1,8 +1,8 @@
 // Finds places where Pip can hide: still, level, in view for a while, never in the camera's way.
 // node tools/spots.mjs find <world>            prints the best place for each moment
-// node tools/spots.mjs show <world>            draws the chosen SPOTS (src/spots.js) -> shots/spots-<world>.jpg
+// node tools/spots.mjs show <world> [0,2]      draws the chosen SPOTS (src/spots.js) -> shots/spots-<world>.jpg
 import { chromium } from 'playwright'; import { serve } from './serve.mjs'; import { writeFile } from 'node:fs/promises';
-const [cmd, id] = process.argv.slice(2), srv = await serve(0), b = await chromium.launch({ channel: 'chromium', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 800, height: 500 } }); p.on('pageerror', (e) => console.log('ERR', e.message));
+const [cmd, id, only] = process.argv.slice(2), srv = await serve(0), b = await chromium.launch({ channel: 'chromium', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 800, height: 500 } }); p.on('pageerror', (e) => console.log('ERR', e.message));
 await p.goto(`http://127.0.0.1:${srv.address().port}/viewer.html?world=${id}&manual&w=800&h=500`); await p.waitForFunction('window.ready', null, { timeout: 60000 });
 if (cmd === 'find') console.log(id, await p.evaluate(`(async () => {
   const { world, stage, THREE } = api, cam = stage.camera, D = world.path.duration, rc = new THREE.Raycaster(), v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3(), out = [], t0 = performance.now(), last = world.def.flight.easeOut ? D : D - 4;
@@ -19,7 +19,7 @@ if (cmd === 'find') console.log(id, await p.evaluate(`(async () => {
     await new Promise((r) => setTimeout(r)); }
   return out.join('\\n') + '\\n' + Math.round((performance.now() - t0) / 1000) + ' s, duration ' + D; })()`));
 else {
-  const shots = await p.evaluate(`(async () => { const { SPOTS } = await import('./src/spots.js'), { makeFriend } = await import('./src/friend.js'), f = makeFriend(); api.world.scene.add(f.object); window.pip = f; return SPOTS['${id}']; })()`), im = [];
+  const shots = await p.evaluate(`(async () => { const { SPOTS } = await import('./src/spots.js'), { makeFriend } = await import('./src/friend.js'), f = makeFriend(); api.world.scene.add(f.object); window.pip = f; return SPOTS['${id}']; })()`).then((l) => only ? only.split(',').map((i) => l[i]) : l), im = [];
   for (const [i, s] of shots.entries()) for (const [k, t] of [['from', s.from], ['mid', (s.from + s.to) / 2], ['to', s.to]]) { await p.evaluate(`(() => { const { world, stage } = api, cam = stage.camera, t = ${t}; pip.place(${JSON.stringify(s)}); world.path.apply(cam, t); for (let i = 30; i >= 0; i--) world.update(t + 6 - i / 30, 1 / 30, cam); pip.update(t + 6, cam); stage.render(); })()`); im.push([`${i} ${k} ${t}`, (await p.screenshot({ type: 'jpeg', quality: 80 })).toString('base64')]); }
   const q = await b.newPage({ viewport: { width: 1800, height: 375 * shots.length } }); await q.setContent('<style>body{margin:0;display:grid;grid-template-columns:repeat(3,600px)}div{position:relative}b{position:absolute;font:bold 24px sans-serif;color:#fff;text-shadow:0 0 5px #000;left:8px}img{display:block;width:600px}</style>' + im.map(([t, d]) => `<div><b>${t}</b><img src="data:image/jpeg;base64,${d}"></div>`).join('')); await q.screenshot({ path: `shots/spots-${id}.jpg`, type: 'jpeg', quality: 82 }); console.log(`shots/spots-${id}.jpg`);
 }

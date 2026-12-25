@@ -53,3 +53,4 @@ The moments are listed in `STOPS` in `src/main.js`; `node tools/views.mjs meadow
 
 `src/friend.js` is his model and behaviour, `src/spots.js` his hiding places (another one on each visit).
 `node tools/spots.mjs find|show <world>` looks for new places and draws them; `node tools/friend.mjs meadow` plays the search.
+`node tools/friend.mjs phone meadow` does the same by touch on an upright phone; `node tools/narrow.mjs` lists how long he is in view on each screen shape.
