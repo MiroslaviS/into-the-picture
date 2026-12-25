@@ -39,3 +39,8 @@ The default is `SPEED` in `src/main.js`.
     node tools/flows.mjs                  # puzzle edge cases: wrong drops, touch, resume, rotation, seamless opening
     node tools/play.mjs 40 1 1280 800     # plays a round with a real mouse, screenshots at each step
     node tools/journey.mjs                # whole journey in a real window, times every frame (about 5 minutes)
+
+## Pictures
+
+Each visit to a world stops at another moment of its flight, and that view becomes the puzzle.
+The moments are listed in `STOPS` in `src/main.js`; `node tools/views.mjs meadow` checks every one of a world.

@@ -44,13 +44,13 @@ const PAD = {
 // ---------------------------------------------------------------------------------------------------------------
 // Harmony
 // ---------------------------------------------------------------------------------------------------------------
-const MAJOR = [0, 2, 4, 5, 7, 9, 11], MINOR = [0, 2, 3, 5, 7, 8, 10];
+const MAJOR = [0, 2, 4, 5, 7, 9, 11], MINOR = [0, 2, 3, 5, 7, 8, 10], MIXO = [0, 2, 4, 5, 7, 9, 10];
 const CH = { // semitones above the key note, root first
   I: [0, 4, 7], ii: [2, 5, 9], iii: [4, 7, 11], IV: [5, 9, 0], V: [7, 11, 2], vi: [9, 0, 4],
   Imaj7: [0, 4, 7, 11], IVmaj7: [5, 9, 0, 4], ii7: [2, 5, 9, 0], vi7: [9, 0, 4, 7], iii7: [4, 7, 11, 2], V7: [7, 11, 2, 5], Iadd9: [0, 4, 7, 2],
-  bVI: [8, 0, 3], bVII: [10, 2, 5],
+  I7: [0, 4, 7, 10], bVI: [8, 0, 3], bVII: [10, 2, 5],
 };
-const scaleOf = (name) => (name[0] === 'b' ? MINOR : MAJOR);
+const scaleOf = (name) => (name === 'I7' ? MIXO : name[0] === 'b' ? MINOR : MAJOR);
 const degree = (key, sc, d) => key + sc[mod(d, 7)] + 12 * Math.floor(d / 7);
 const nearDegree = (key, sc, m) => { let best = 0, bd = 99; for (let d = -21; d < 36; d++) { const e = Math.abs(degree(key, sc, d) - m); if (e < bd) { bd = e; best = d; } } return best; };
 const inChord = (key, chord, m) => chord.includes(mod(m - key, 12));
@@ -58,51 +58,82 @@ const nearTone = (key, chord, m) => { for (let o = 0; o < 7; o++) { if (inChord(
 const voicing = (key, chord, lo, n) => { const out = []; for (let m = lo; out.length < n && m < lo + 48; m++) if (inChord(key, chord, m)) out.push(m); return out; };
 
 // ---------------------------------------------------------------------------------------------------------------
-// The five worlds. Motifs are [beat, scale steps from the anchor, length in beats].
-// `tune` : two 8-note phrases (scale degrees) that the locking puzzle pieces play.
+// The worlds. Motifs are [beat, scale steps from the anchor, length in beats].
+// `tune` : two 8-note phrases (scale degrees) that the locking puzzle pieces play; `song40` : a whole 40-note tune instead; `snapVol`: level of those notes.
+// `songs`: complete four-bar phrases [beat, scale degree, length]; 'IV/I' = two chords in one bar.
 // ---------------------------------------------------------------------------------------------------------------
 const WORLDS = {
   meadow: {
-    key: 60, beats: 4, bpm: { puzzle: 69, flight: 108 }, swing: 0.1, lead: 'uke',
+    key: 60, beats: 4, bpm: { puzzle: 69, flight: 108 }, swing: 0.1, lead: 'uke', snapVol: 1.6,
     prog: [['I', 'vi', 'IV', 'V'], ['I', 'iii', 'IV', 'V'], ['IV', 'I', 'ii', 'V'], ['vi', 'iii', 'IV', 'V'], ['I', 'V', 'vi', 'IV']],
     wow: [['bVI', 'bVII', 'I', 'I'], ['IV', 'V', 'iii', 'vi']],
     motifs: [[[0, 0, 1], [1, 1, .5], [1.5, 2, .5], [2, 4, 1.5]], [[0, 4, .5], [.5, 3, .5], [1, 2, 1], [2, 0, 1], [3, 1, 1]], [[.5, 0, .5], [1, 2, .5], [1.5, 0, .5], [2, 4, 1], [3, 2, 1]]],
     tune: [[0, 2, 4, 2, 5, 4, 2, 4], [4, 5, 7, 5, 4, 2, 1, 2]],
   },
   forest: {
-    key: 55, beats: 3, bpm: { puzzle: 72, flight: 102 }, swing: 0, lead: 'celesta',
+    key: 55, beats: 3, bpm: { puzzle: 72, flight: 102 }, swing: 0, lead: 'celesta', snapVol: .67,
     prog: [['vi', 'IVmaj7', 'I', 'V'], ['I', 'iii', 'IVmaj7', 'V'], ['ii7', 'IV', 'I', 'V'], ['vi', 'iii', 'IVmaj7', 'I'], ['IVmaj7', 'V', 'iii', 'vi']],
     wow: [['bVI', 'bVII', 'I', 'I'], ['IV', 'V', 'vi', 'I']],
     motifs: [[[0, 2, 1], [1, 4, .5], [1.5, 3, .5], [2, 2, 1]], [[0, 0, 2], [2, 1, 1]], [[0, 4, .5], [.5, 5, .5], [1, 4, 1], [2, 2, 1]]],
     tune: [[4, 2, 0, 2, 4, 5, 4, 2], [5, 4, 5, 7, 6, 4, 2, 4]],
   },
   reef: {
-    key: 62, beats: 4, bpm: { puzzle: 66, flight: 100 }, swing: 0, lead: 'marimba',
+    key: 62, beats: 4, bpm: { puzzle: 66, flight: 100 }, swing: 0, lead: 'marimba', snapVol: .8,
     prog: [['Imaj7', 'vi7', 'IVmaj7', 'V'], ['IVmaj7', 'I', 'ii7', 'V'], ['vi7', 'IVmaj7', 'Imaj7', 'V'], ['Imaj7', 'iii7', 'IVmaj7', 'IVmaj7'], ['ii7', 'V', 'Imaj7', 'vi7']],
     wow: [['bVI', 'bVII', 'Iadd9', 'Iadd9'], ['IVmaj7', 'V', 'vi7', 'Iadd9']],
     motifs: [[[0, 2, 1.5], [1.5, 4, 1.5], [3, 3, 1]], [[.5, 0, .5], [1, 2, .5], [1.5, 4, 1.5], [3, 5, 1]], [[0, 4, .75], [.75, 3, .75], [1.5, 2, .5], [2, 0, 2]]],
     tune: [[0, 4, 2, 6, 4, 2, 4, 1], [2, 4, 7, 6, 4, 5, 4, 2]],
   },
   peaks: {
-    key: 57, beats: 4, bpm: { puzzle: 72, flight: 116 }, swing: 0, lead: 'glock',
+    key: 57, beats: 4, bpm: { puzzle: 72, flight: 116 }, swing: 0, lead: 'glock', snapVol: .65,
     prog: [['I', 'vi', 'ii', 'V'], ['I', 'IV', 'I', 'V'], ['IV', 'ii', 'I', 'V'], ['vi', 'IV', 'I', 'V'], ['iii', 'vi', 'IV', 'V']],
     wow: [['bVI', 'bVII', 'I', 'I'], ['IV', 'V', 'I', 'vi']],
     motifs: [[[0, 4, .5], [.5, 4, .5], [1, 2, 1], [2, 3, .5], [2.5, 3, .5], [3, 1, 1]], [[0, 0, 1], [1, 2, 1], [2, 4, 1], [3, 7, 1]], [[0, 2, .5], [.5, 3, .5], [1, 4, 1.5], [2.5, 2, .5], [3, 0, 1]]],
     tune: [[4, 4, 2, 4, 5, 4, 2, 0], [0, 2, 4, 7, 5, 4, 3, 1]],
   },
   sky: {
-    key: 63, beats: 3, bpm: { puzzle: 63, flight: 92 }, swing: 0, lead: 'harp',
+    key: 63, beats: 3, bpm: { puzzle: 63, flight: 92 }, swing: 0, lead: 'harp', snapVol: 1.5,
     prog: [['I', 'vi7', 'IVmaj7', 'V'], ['I', 'iii', 'IVmaj7', 'V'], ['IVmaj7', 'I', 'ii7', 'V'], ['vi', 'IVmaj7', 'Iadd9', 'V'], ['Iadd9', 'V', 'vi7', 'IVmaj7']],
     wow: [['bVI', 'bVII', 'Iadd9', 'I'], ['IV', 'V', 'vi', 'IV']],
     motifs: [[[0, 0, 2], [2, 1, 1]], [[0, 2, 1], [1, 4, 2]], [[0, 4, 1.5], [1.5, 3, .5], [2, 2, 1]]],
     tune: [[0, 1, 4, 2, 4, 7, 5, 4], [7, 6, 4, 5, 2, 4, 1, 2]],
   },
+  town: { // nursery tunes, all traditional / public domain
+    key: 65, beats: 4, bpm: { puzzle: 76, flight: 112 }, swing: 0.08, lead: 'toy', snapVol: .85,
+    prog: [['I', 'IV', 'V', 'I'], ['I', 'V', 'V', 'I'], ['IV', 'I', 'V', 'I'], ['I', 'vi', 'IV', 'V'], ['I', 'IV', 'I', 'V']],
+    wow: [['IV', 'V', 'I', 'I'], ['IV', 'V', 'iii', 'vi']],
+    motifs: [[[0, 0, 1], [1, 2, 1], [2, 4, 1], [3, 2, 1]], [[0, 4, .5], [.5, 4, .5], [1, 2, 1], [2, 4, .5], [2.5, 4, .5], [3, 2, 1]], [[0, 2, 1], [1, 1, 1], [2, 0, 2]]],
+    songs: [
+      { prog: ['I', 'IV/I', 'IV/I', 'V/I'], bars: [[[0, 0, 1], [1, 0, 1], [2, 4, 1], [3, 4, 1]], [[0, 5, 1], [1, 5, 1], [2, 4, 1.8]], [[0, 3, 1], [1, 3, 1], [2, 2, 1], [3, 2, 1]], [[0, 1, 1], [1, 1, 1], [2, 0, 1.8]]] }, // Twinkle Twinkle
+      { prog: ['I/IV', 'I/V', 'I/IV', 'I/V'], bars: [[[0, 4, 1], [1, 4, 1], [2, 3, 1], [3, 3, 1]], [[0, 2, 1], [1, 2, 1], [2, 1, 1.8]], [[0, 4, 1], [1, 4, 1], [2, 3, 1], [3, 3, 1]], [[0, 2, 1], [1, 2, 1], [2, 1, 1.8]]] },
+      { prog: ['I', 'I', 'I', 'V/I'], bars: [[[0, 0, 1], [1, 0, 1], [2, 0, .67], [2.67, 1, .33], [3, 2, 1]], [[0, 2, .67], [.67, 1, .33], [1, 2, .67], [1.67, 3, .33], [2, 4, 1.8]], [7, 7, 7, 4, 4, 4, 2, 2, 2, 0, 0, 0].map((d, i) => [i / 3, d, .33]), [[0, 4, .67], [.67, 3, .33], [1, 2, .67], [1.67, 1, .33], [2, 0, 1.8]]] }, // Row Your Boat
+      { prog: ['I', 'IV/I', 'I/V', 'I'], bars: [[[0, 0, 1], [1, 0, 1], [2, 0, 1], [3, -3, 1]], [[0, -2, 1], [1, -2, 1], [2, -3, 1.8]], [[0, 2, 1], [1, 2, 1], [2, 1, 1], [3, 1, 1]], [[0, 0, 2.8]]] }, // Old MacDonald
+    ],
+    tune: [[0, 0, 4, 4, 5, 5, 4, 2], [3, 3, 2, 2, 1, 1, 0, 2]],
+    song40: [0, 0, 4, 4, 5, 5, 4, 3, 3, 2, 2, 1, 1, 0, 4, 4, 3, 3, 2, 2, 1, 4, 4, 3, 3, 2, 2, 1, 7, 7, 11, 11, 12, 12, 11, 10, 10, 9, 8, 7], // Twinkle, last verse an octave up
+  },
+  race: {
+    key: 64, beats: 4, bpm: { puzzle: 70, flight: 118 }, swing: 0, lead: 'epiano', snapVol: .71,
+    warm: [['hat', 69], ['snare', 69], ...[60, 63, 66, 69, 72].map((m) => ['mute', m]), ...[40, 45, 50, 55, 60].map((m) => ['funk', m]), ...[60, 64, 68, 72, 76].map((m) => ['epiano', m])], // made during the puzzle, one per tick
+    prog: [['I7', 'I7', 'IV', 'V'], ['I', 'vi', 'IV', 'V'], ['I7', 'bVII', 'IV', 'I'], ['vi', 'IV', 'I', 'V'], ['ii7', 'V', 'I', 'IV']],
+    wow: [['bVI', 'bVII', 'I', 'I'], ['IV', 'V', 'vi', 'V']],
+    motifs: [[[0, 0, .5], [.75, 2, .5], [1.5, 4, 1], [3, 5, .5], [3.5, 4, .5]], [[0, 4, .75], [.75, 4, .75], [1.5, 2, .5], [2.5, 1, .5], [3, 2, 1]], [[.5, 4, .5], [1, 5, .5], [1.5, 7, 1.5], [3, 4, 1]]],
+    tune: [[0, 2, 4, 5, 4, 2, 4, 7], [7, 5, 4, 5, 2, 4, 1, 2]],
+  },
+  jungle: {
+    key: 58, beats: 4, bpm: { puzzle: 70, flight: 110 }, swing: 0.1, lead: 'kalimba', snapVol: .73,
+    prog: [['I', 'IV', 'I', 'V'], ['vi', 'IV', 'I', 'V'], ['I', 'bVII', 'IV', 'I'], ['ii', 'IV', 'V', 'V'], ['IV', 'I', 'ii', 'V']],
+    wow: [['bVI', 'bVII', 'I', 'I'], ['IV', 'V', 'iii', 'vi']],
+    motifs: [[[0, 4, .5], [1, 2, .5], [1.5, 1, .5], [2, 0, 1], [3, 2, .5], [3.5, 4, .5]], [[.5, 0, .5], [1.5, 2, .5], [2, 5, 1], [3, 4, 1]], [[0, 7, 1], [1.5, 5, .5], [2, 4, .5], [2.5, 2, 1.5]]],
+    tune: [[0, 4, 2, 5, 4, 1, 2, 4], [7, 4, 5, 2, 4, 2, 1, 4]],
+  },
 };
 const CLIMB = [4, 5, 6, 7, 8, 9, 11, 14];
 
 // Level of every effect, set from measured loudness (see the report of the offline test).
-const TRIM = { pop: 0.92, boing: 0.38, chirp: 0.12, moo: 0.6, baa: 0.32, oink: 0.46, quack: 1, woof: 0.69, meow: 0.18, squeak: 0.15, ribbit: 3.3, growl: 0.66, purr: 0.43, snore: 0.29, neigh: 0.13, cluck: 0.42, hoot: 0.19, honk: 0.42, toot: 0.17, whale: 0.15, giggle: 0.35, cheer: 0.3, bell: 0.33, sparkle: 0.12, twinkle: 0.17, crystal: 0.27, splash: 0.48, bubble: 0.24, whoosh: 0.5, drum: 0.44, slide: 0.14, pick: 0.89, drop: 1.3, click: 0.28, hint: 0.16, snap: 0.46, shatter: 0.21, solved: 0.24, reveal: 0.15, wipe: 0.42, finale: 0.27 };
-const MIX = { meadow: { puzzle: .45, flight: .5 }, forest: { puzzle: .38, flight: .42 }, reef: { puzzle: .47, flight: .36 }, peaks: { puzzle: .42, flight: .46 }, sky: { puzzle: .63, flight: .37 } };
+const TRIM = { pop: 0.92, boing: 0.38, chirp: 0.12, moo: 0.6, baa: 0.32, oink: 0.46, quack: 1, woof: 0.69, meow: 0.18, squeak: 0.15, ribbit: 3.3, growl: 0.66, purr: 0.43, snore: 0.29, neigh: 0.13, cluck: 0.42, hoot: 0.19, honk: 0.42, toot: 0.17, whale: 0.15, giggle: 0.35, cheer: 0.3, bell: 0.33, sparkle: 0.12, twinkle: 0.17, crystal: 0.27, splash: 0.48, bubble: 0.24, whoosh: 0.5, drum: 0.44, slide: 0.14, pick: 0.89, drop: 1.3, click: 0.28, hint: 0.16, snap: 0.46, shatter: 0.21, solved: 0.24, reveal: 0.15, wipe: 0.42, finale: 0.27, vroom: 0.37, beep: 0.15, skid: 0.12, crate: 0.47, roar: 0.56, rattle: 0.55 };
+const MIX = { meadow: { puzzle: .45, flight: .5 }, forest: { puzzle: .38, flight: .42 }, reef: { puzzle: .47, flight: .36 }, peaks: { puzzle: .42, flight: .46 }, sky: { puzzle: .63, flight: .37 },
+  town: { puzzle: .45, flight: .52 }, race: { puzzle: .36, flight: .47 }, jungle: { puzzle: .45, flight: .42 } };
 
 // ---------------------------------------------------------------------------------------------------------------
 // Rendered-once note samples: one small buffer source per note is far cheaper on a tablet than live oscillators.
@@ -114,8 +145,15 @@ const INST = { // partials: [ratio, level, seconds to fall by 60 dB]
   bass: { len: 1.4, step: 5, attack: .008, knock: .04, partials: [[1, 1, 1.9], [2, .45, 1.1], [3, .22, .7], [4, .08, .4]] },
   wood: { len: .16, step: 6, attack: .0012, knock: .5, partials: [[1, 1, .13], [2.42, .5, .08], [4.3, .22, .05]] },
   glass: { len: 1.0, step: 6, attack: .0015, knock: .04, partials: [[1, 1, 1.0], [2.32, .45, .7], [4.25, .2, .4], [6.63, .06, .2]] },
+  toy: { len: 1.3, step: 4, attack: .0015, knock: .12, partials: [[1, 1, 1.3], [2.0, .22, .8], [3.12, .3, .45], [5.9, .1, .18]] },
+  xylo: { len: .8, step: 4, attack: .0015, knock: .12, partials: [[1, 1, .7], [3.0, .32, .25], [6.2, .09, .09]] },
+  epiano: { len: 1.8, step: 4, attack: .004, knock: .02, partials: [[1, 1, 2.2], [2, .32, 1.1], [3, .1, .7], [7.02, .1, .14]] },
+  kalimba: { len: 1.3, step: 4, attack: .002, knock: .12, partials: [[1, 1, 1.5], [2.01, .12, .6], [5.95, .13, .16]] },
+  funk: { len: .75, step: 5, attack: .003, knock: .1, partials: [[1, 1, 1.1], [2, .7, .7], [3, .5, .45], [4, .3, .3], [5, .2, .2], [6, .12, .15]] },
+  bongo: { len: .3, step: 6, attack: .0015, knock: .3, partials: [[1, 1, .26], [1.59, .4, .14], [2.3, .16, .08]] },
   bell: { len: 2.4, step: 6, attack: .003, knock: .03, partials: [[.5, .25, 2.6], [1, 1, 2.4], [1.19, .16, 1.8], [2, .5, 1.5], [2.99, .2, .9], [4.1, .1, .5]] },
 };
+const STRINGS = { uke: [1.3, .5, 1.5], harp: [2.4, .32, 3.4], mute: [.3, .55, .32] }; // plucked: length, brightness, ring
 
 /**
  * @param {BaseAudioContext|null} given   inject a context (offline rendering); null = create one lazily in unlock()
@@ -196,20 +234,20 @@ export function createAudio(given = null, opts = {}) {
     finish(d, sr, .3); return { b, f: sr / (N + .5) };
   }
   function perc(name) {
-    const sr = ctx.sampleRate, L = { shaker: .09, brush: .16, sleigh: .32, clap: .16 }[name], n = Math.floor(sr * L), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
+    const sr = ctx.sampleRate, L = { shaker: .09, brush: .16, sleigh: .32, clap: .16, hat: .05, snare: .17 }[name], n = Math.floor(sr * L), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
     if (name === 'sleigh') { // many tiny bells
       for (let k = 0; k < 16; k++) { const w = TAU * (3300 + rnd() * 3900) / sr, ph = rnd() * 6, at = rnd() * .03 * sr, q = 18 + rnd() * 16, a = .5 + rnd(); for (let i = Math.floor(at); i < n; i++) { const t = (i - at) / sr; d[i] += a * Math.sin(w * i + ph) * Math.exp(-t * q) * Math.min(1, t / .004); } }
     } else {
-      let lp = 0, hp = 0; const c = { shaker: .6, brush: .4, clap: .3 }[name], h = { shaker: .45, brush: .2, clap: .1 }[name], at = { shaker: .02, brush: .03, clap: .001 }[name];
-      for (let i = 0; i < n; i++) { const t = i / sr; lp += (rnd() * 2 - 1 - lp) * c; hp += (lp - hp) * h; d[i] = (lp - hp) * Math.min(1, t / at) * Math.exp(-Math.max(0, t - at) * (name === 'clap' ? 45 : 38)); }
+      let lp = 0, hp = 0; const c = { shaker: .6, brush: .4, clap: .3, hat: .7, snare: .35 }[name], h = { shaker: .45, brush: .2, clap: .1, hat: .6, snare: .06 }[name], at = { shaker: .02, brush: .03, clap: .001, hat: .002, snare: .0015 }[name], q = { clap: 45, hat: 90, snare: 32 }[name] ?? 38;
+      for (let i = 0; i < n; i++) { const t = i / sr; lp += (rnd() * 2 - 1 - lp) * c; hp += (lp - hp) * h; d[i] = (lp - hp) * Math.min(1, t / at) * Math.exp(-Math.max(0, t - at) * q) + (name === 'snare' ? .22 * Math.sin(TAU * 205 * t) * Math.exp(-t * 40) : 0); }
     }
     finish(d, sr); return { b, f: 440 };
   }
   function sample(name, midi) {
-    const I = INST[name], step = I ? I.step : name === 'uke' || name === 'harp' ? 3 : 0, z = step ? Math.round(midi / step) * step : 69, id = name + z;
+    const I = INST[name], step = I ? I.step : STRINGS[name] ? 3 : 0, z = step ? Math.round(midi / step) * step : 69, id = name + z;
     let s = M.samples.get(id);
     if (!s) {
-      s = I ? modal(I, mtof(z)) : name === 'uke' ? string(mtof(z), 1.3, .5, 1.5) : name === 'harp' ? string(mtof(z), 2.4, .32, 3.4) : perc(name);
+      s = I ? modal(I, mtof(z)) : STRINGS[name] ? string(mtof(z), ...STRINGS[name]) : perc(name);
       M.samples.set(id, s);
     }
     return s;
@@ -295,7 +333,7 @@ export function createAudio(given = null, opts = {}) {
   }
   /** One note of a rendered instrument. */
   function note(g, inst, midi, at, vel, { len = 0, detune = 0 } = {}) {
-    const s = sample(inst, midi), rate = INST[inst] || inst === 'uke' || inst === 'harp' ? mtof(midi + detune) / s.f : 2 ** (detune / 12), full = s.b.duration / rate, d = len ? Math.min(len, full) : full;
+    const s = sample(inst, midi), rate = INST[inst] || STRINGS[inst] ? mtof(midi + detune) / s.f : 2 ** (detune / 12), full = s.b.duration / rate, d = len ? Math.min(len, full) : full;
     const a = g.gain(0), n = g.buf(s.b, at, at + d, rate); n.connect(a);
     a.gain.setValueAtTime(vel, Math.max(0, g.t + at)); if (d < full) { a.gain.setValueAtTime(vel, g.t + at + d * .6); a.gain.linearRampToValueAtTime(0, g.t + at + d); }
   }
@@ -365,8 +403,18 @@ export function createAudio(given = null, opts = {}) {
     whoosh(g) { puff(g, 0, 'bandpass', [[0, 350], [.28, 1700], [.75, 420]], 1.3, [[0, 0], [.26, 1], [.42, .55], [.78, 0]]); puff(g, 0, 'lowpass', [[0, 300], [.3, 900], [.7, 250]], .5, [[0, 0], [.25, .4], [.72, 0]]); },
     drum(g) { for (const [at, v, k] of [[0, 1, 1], [.17, .7, 1.25], [.3, .9, 1]]) { blip(g, at, 'sine', [[0, 260 * k], [.05, 165 * k], [.28, 140 * k]], decay(.3, v, .003)); blip(g, at, 'triangle', [[0, 520 * k], [.12, 400 * k]], decay(.16, v * .6, .003)); puff(g, at, 'bandpass', [[0, 1100], [.05, 600]], 1, decay(.06, v * .4, .002)); } },
     slide(g) { const up = rnd() < .6, f = up ? [[0, 420], [.55, 1250], [.7, 1330]] : [[0, 1300], [.12, 1250], [.7, 430]], a = [[0, 0], [.05, 1], [.55, .8], [.72, 0]]; blip(g, 0, 'sine', f, a, { vib: { rate: 7, depth: 30 } }); blip(g, 0, 'sine', scaleF(f, 2), scaleF(a, .12)); blip(g, 0, 'sine', scaleF(f, 3), scaleF(a, .1)); puff(g, 0, 'bandpass', scaleF(f, 1.5), 2, scaleF(a, .1)); },
+    vroom(g) { const f = [[0, 92], [.16, 205], [.32, 120], [.62, 265], [1.02, 300], [1.2, 215], [1.75, 165]], a = [[0, 0], [.06, .7], [.18, .9], [.33, .5], [.7, .9], [1.05, 1], [1.25, .55], [1.8, 0]]; // two revs, then it zooms past
+      voiced(g, 0, { f0: f, amp: a, rough: { rate: 31, depth: .3 }, breath: .12, wobble: 25, dark: 3000, form: [{ f: [[0, 380], [.17, 680], [.33, 420], [1.02, 900], [1.25, 620], [1.8, 420]], q: 2.5, g: 1 }, { f: [[0, 1100], [.17, 1600], [.33, 1150], [1.02, 2000], [1.8, 1100]], q: 4, g: .5 }] });
+      puff(g, .55, 'bandpass', [[0, 500], [.48, 1600], [1.2, 450]], 1.2, [[0, 0], [.45, .5], [.65, .3], [1.25, 0]]); },
+    beep(g) { for (const [at, f, d] of [[0, 784, .13], [.19, 587, .24]]) for (const [k, v] of [[1, 1], [2, .3], [3, .22], [5, .05]]) blip(g, at, 'sine', [[0, f * k * .97], [.02, f * k], [d, f * k * .985]], [[0, 0], [.012, v], [d * .7, v * .8], [d, 0]]); },
+    skid(g) { voiced(g, 0, { wave: 'soft', f0: [[0, 760], [.09, 930], [.45, 800], [.75, 590]], amp: [[0, 0], [.05, .9], [.4, 1], [.62, .5], [.8, 0]], trem: { rate: 27, depth: .3 }, breath: .5, wobble: 130, dark: 2600, chorus: [0, 70], form: [{ f: [[0, 850], [.1, 1000], [.8, 680]], q: 2.5, g: 1 }, { f: 1800, q: 4, g: .5 }] }); },
+    crate(g) { note(g, 'wood', 52, 0, 1); note(g, 'wood', 59, .012, .9); note(g, 'wood', 66, .03, .7); blip(g, 0, 'sine', [[0, 260], [.12, 120]], decay(.2, .5, .003)); puff(g, 0, 'bandpass', [[0, 1700], [.22, 700]], .8, [[0, 0], [.004, 2], [.06, .9], [.26, 0]]);
+      for (let i = 0; i < 9; i++) note(g, i % 3 ? 'wood' : 'marimba', 60 + ((i * 5) % 14) + rnd() * 2, .09 + i * .055 + rnd() * .03, .62 - i * .055, i % 3 ? {} : { len: .2 }); },
+    roar(g) { voiced(g, 0, { f0: [[0, 125], [.22, 225], [.65, 205], [1.15, 110]], chorus: [0, -1190, 25], amp: [[0, 0], [.1, .55], [.28, 1], [.75, .8], [1.18, 0]], rough: { rate: 34, depth: .32 }, breath: .22, wobble: 45, dark: 3000,
+      form: [{ f: [[0, 360], [.28, 820], [.7, 760], [1.18, 380]], q: 3.5, g: 1 }, { f: [[0, 850], [.28, 1450], [.75, 1300], [1.18, 850]], q: 5, g: .8 }, { f: [[0, 1650], [.3, 2500], [1.18, 1700]], q: 6, g: .3 }] }); },
+    rattle(g) { for (let i = 0; i < 5; i++) { const at = i * .19, v = [.8, 1, 1, .9, .65][i]; note(g, 'shaker', 69, at, v * .7); note(g, 'wood', 62 + rnd(), at + .012, v * .75); note(g, 'shaker', 69, at + .075, v * .45, { detune: 2 }); note(g, 'wood', 67 + rnd(), at + .08, v * .5); } },
   };
-  const SEND = { hoot: .3, whale: .5, crystal: .35, sparkle: .3, twinkle: .3, bell: .3, toot: .2, cheer: .2, neigh: .18, moo: .15, purr: .03, snore: .05, pop: .06, bubble: .15 };
+  const SEND = { hoot: .3, whale: .5, crystal: .35, sparkle: .3, twinkle: .3, bell: .3, toot: .2, cheer: .2, neigh: .18, moo: .15, purr: .03, snore: .05, pop: .06, bubble: .15, roar: .14, vroom: .1, skid: .08, crate: .08 };
   const VARY = { bell: 0, sparkle: 0, twinkle: 0, crystal: 0, toot: .03 };
 
   const UI = { // puzzle table and big moments
@@ -467,8 +515,13 @@ export function createAudio(given = null, opts = {}) {
     else if (what === 'cricket') { const f = 3900 + S.rnd() * 500, n = 2 + Math.floor(S.rnd() * 3); for (let k = 0; k < n; k++) for (let i = 0; i < 3; i++) blip(g, k * .42 + i * .045, 'sine', [[0, f], [.035, f * .985]], [[0, 0], [.012, vel], [.036, 0]]); }
     else if (what === 'bubbles') { const n = 2 + Math.floor(S.rnd() * 4); for (let i = 0; i < n; i++) { const f = 330 + S.rnd() * 500; blip(g, i * .11 + S.rnd() * .05, 'sine', [[0, f], [.1, f * 1.9]], [[0, 0], [.015, vel], [.07, vel * .5], [.11, 0]]); } }
     else if (what === 'wind') puff(g, 0, 'bandpass', [[0, 340], [len * .45, 620 + S.rnd() * 300], [len, 320]], 1.4, [[0, 0], [len * .45, vel], [len, 0]]);
+    else if (what === 'synth') { // toy synth lead with a little glide
+      const f = mtof(midi), from = S.prevM && Math.abs(S.prevM - midi) < 6 ? mtof(S.prevM) : f * .97, a = g.gain(0), lp = g.filt('lowpass', 900, 2, a), d = len; S.prevM = midi;
+      g.env(lp.frequency, 0, [[0, f * 1.5], [.04, f * 4.5], [d, f * 2]], true); g.env(a.gain, 0, [[0, 0], [.012, vel], [d * .7, vel * .7], [d, 0]]);
+      for (const dt of [1, 1.006]) blip(g, 0, 'glot', [[0, from * dt], [.035, f * dt], [d, f * dt]], [[0, .5], [d, .5]], { to: lp, vib: { rate: 5.6, d0: 0, depth: 6, d1: 16 } });
+    } else if (what === 'slidew') { const f = mtof(midi), k = S.rnd() < .6 ? 2 : .5, F = k > 1 ? [[0, f], [len * .8, f * k], [len, f * k * 1.05]] : [[0, f * 2], [len * .15, f * 2], [len, f]]; blip(g, 0, 'sine', F, [[0, 0], [.04, vel], [len * .8, vel * .8], [len, 0]], { vib: { rate: 7, depth: 25 } }); blip(g, 0, 'sine', scaleF(F, 2), [[0, 0], [.04, vel * .1], [len, 0]]); }
     else if (what === 'thump') blip(g, 0, 'sine', [[0, 150], [.09, 78], [.2, 70]], decay(.22, vel, .004));
-    else note(g, what, midi, 0, vel, { len: len ?? 0, detune: ['shaker', 'brush', 'sleigh'].includes(what) ? S.rnd() * 1.2 - .6 : 0 });
+    else note(g, what, midi, 0, vel, { len: len ?? 0, detune: ['shaker', 'brush', 'sleigh', 'hat', 'snare'].includes(what) ? S.rnd() * 1.2 - .6 : 0 });
   }
 
   function planPhrase(S) {
@@ -481,9 +534,13 @@ export function createAudio(given = null, opts = {}) {
     } else {
       P.prog = i === 0 ? W.prog[0] : pickNew(S, r);
       const prev = S.lastRole; P.role = i === 0 ? 'echo' : prev === 'sing' ? (r() < .55 ? 'rest' : 'echo') : prev === 'rest' ? (r() < .7 ? 'sing' : 'echo') : (r() < .55 ? 'sing' : 'rest'); S.lastRole = P.role;
-      P.motif = Math.floor(r() * 3); P.sing = P.role === 'sing'; P.level = 0; P.pad = P.role === 'rest' ? r() < .5 : r() < .75;
+      P.motif = Math.floor(r() * 3); P.sing = P.role === 'sing'; P.level = 0; P.pad = P.role === 'rest' ? r() < .5 || S.id === 'jungle' : r() < .75;
     }
     P.inv = i > 1 && r() < .22; P.lift = pickOf(r, [0, 0, 2, -2, 3]); P.shape = pickOf(r, [[0, 1, 2, 0], [0, 2, 3, 1], [2, 1, 0, 0], [0, -1, 2, 0]]); P.arp = Math.floor(r() * 4); P.orn = r();
+    if (W.songs) { // a nursery tune now and then
+      const T = W.songs; P.song = mode === 'flight' ? (i === 0 ? T[0] : i === 1 ? T[2] : P.wow ? T[3] : P.after ? T[1] : r() < .6 ? pickOf(r, T) : null) : P.sing && r() < .45 ? pickOf(r, T) : null;
+      if (P.song) P.prog = P.song.prog;
+    }
     S.phrase = P;
   }
   const pickOf = (r, a) => a[Math.floor(r() * a.length)];
@@ -491,7 +548,9 @@ export function createAudio(given = null, opts = {}) {
 
   /** The melody of one bar: a motif placed on the chord, answered by a long note in the last bar. */
   function melody(S, b, h, centre) {
-    const P = S.phrase, W = S.W, d0 = nearDegree(W.key, h.sc, nearTone(W.key, h.chord, centre + P.lift + P.shape[b] * 2)), out = [];
+    const P = S.phrase, W = S.W;
+    if (P.song) { const base = W.key + 12 * Math.round((centre - 4 - W.key) / 12); return P.song.bars[b].map(([at, d, l]) => [at, degree(base, MAJOR, d), l]); }
+    const d0 = nearDegree(W.key, h.sc, nearTone(W.key, h.chord, centre + P.lift + P.shape[b] * 2)), out = [];
     if (b === 3) { // cadence
       const a = degree(W.key, h.sc, d0 + 1), z = nearTone(W.key, h.chord, degree(W.key, h.sc, d0));
       if (P.orn < .6) out.push([0, a, 1], [1, z, W.beats - 1.2]); else out.push([0, z, W.beats - .3]); return out;
@@ -507,27 +566,30 @@ export function createAudio(given = null, opts = {}) {
 
   function composeBar(S) {
     const b = S.bar % 4; if (b === 0) planPhrase(S); S.split = S.rnd();
-    const { W, spb, phrase: P, rnd: r } = S, t0 = S.next, name = P.prog[b], h = { chord: CH[name], sc: scaleOf(name) }, key = W.key, dur = W.beats * spb;
-    S.chords.push({ t: t0, name }); while (S.chords.length > 6) S.chords.shift();
+    const { W, spb, phrase: P, rnd: r } = S, t0 = S.next, [name, name2] = P.prog[b].split('/'), h = { chord: CH[name], sc: scaleOf(name) }, key = W.key, dur = W.beats * spb;
+    S.chords.push({ t: t0, name }); if (name2) S.chords.push({ t: t0 + dur / 2, name: name2 }); while (S.chords.length > 6) S.chords.shift();
     const flight = S.mode === 'flight', hum = flight ? .006 : .02;
     const q = (what, bus, beat, midi, vel, len) => { const sw = W.swing && beat % 1 > .4 && beat % 1 < .6 ? W.swing : 0; S.queue.push({ t: t0 + (beat + sw) * spb + r() * hum, f: (t) => play(S, what, bus, t, midi, vel * (.88 + r() * .24), len) }); };
-    const chordAt = (lo, n) => voicing(key, h.chord, lo, n), root = nearLow(key + h.chord[0]), fifth = nearLow(key + h.chord[2]);
+    const chordAt = (lo, n) => voicing(key, h.chord, lo, n), late = CH[name2 ?? name], lateAt = (lo, n) => voicing(key, late, lo, n), root = nearLow(key + h.chord[0]), fifth = nearLow(key + h.chord[2]);
     const sing = (inst, bus, centre, vel, o = {}) => { for (const [at, m, l] of melody(S, b, h, centre)) { q(inst, bus, at, m, vel, o.long ? Math.max(.25, l * spb * .95) : o.len); if (o.dbl) q(o.dbl, bus, at, m + 12, vel * .4, 0); } };
     const padChord = (kind, lo, n, vel) => { for (const m of chordAt(lo, n)) q(kind, 'pad', 0, m, vel, dur); };
     const chance = (p) => r() < p, L = P.level;
 
     if (!flight) { // ------------------------------------------------ puzzle: a few notes, much air
       if (P.pad) padChord(S.id === 'sky' ? 'strings' : 'warm', S.id === 'reef' ? 53 : 52, 3, S.id === 'sky' ? .13 : .2);
-      const I = W.lead, rest = P.role === 'rest', V = chordAt(S.id === 'peaks' ? 64 : 57, 5), centre = { meadow: 72, forest: 74, reef: 69, peaks: 81, sky: 72 }[S.id];
-      const soft = I === 'glock' ? 'harp' : I; // glockenspiel only sings, the harp accompanies
+      const I = W.lead, rest = P.role === 'rest', V = chordAt(S.id === 'peaks' ? 64 : 57, 5), centre = { meadow: 72, forest: 74, reef: 69, peaks: 81, sky: 72, town: 77, race: 71, jungle: 73 }[S.id];
+      const soft = { glock: 'harp', toy: 'uke', kalimba: 'marimba' }[I] ?? I; // glockenspiel only sings, the harp accompanies
       if (!rest) { q(soft, 'chord', 0, V[0], .34); const pat = [[1, 2], [2, 1], [2, 3], [1.5, 2]][P.arp]; if (chance(.8)) q(soft, 'chord', pat[0], V[pat[1]], .24); if (W.beats === 4 && chance(.4)) q(soft, 'chord', 3, V[2], .2); }
       else if (b % 2 === 0 && (!P.pad || chance(.4))) { q(soft, 'chord', 0, V[0], .24); q(soft, 'chord', .5, V[2], .18); }
-      if (P.sing) { const tune = melody(S, b, h, centre), keep = b === 3 ? 1 : .72; for (const [at, m] of tune) if (at === 0 || chance(keep)) q(S.id === 'meadow' && P.orn > .5 ? 'celesta' : I, 'lead', at, m, I === 'glock' ? .16 : .3); }
+      if (P.sing) { const tune = melody(S, b, h, centre), keep = b === 3 || P.song ? 1 : .72; for (const [at, m] of tune) if (at === 0 || chance(keep)) q(S.id === 'meadow' && P.orn > .5 ? 'celesta' : I, 'lead', at, m, I === 'glock' ? .16 : .3); }
       else if (P.role === 'echo' && (b === 1 || b === 3)) { const T = chordAt(centre - 2, 4); q(I === 'uke' ? 'celesta' : I, 'lead', b === 1 ? 1 : 0, T[P.arp % 3], I === 'glock' ? .14 : .22); if (chance(.6)) q(I === 'uke' ? 'celesta' : I, 'lead', b === 1 ? 2 : 1, T[(P.arp + 1) % 3], I === 'glock' ? .12 : .17); }
       if (S.id === 'meadow' && chance(.14)) q('bird', chance(.5) ? 'far' : 'far2', r() * 3, 0, .025);
       if (S.id === 'forest' && chance(.4)) q('cricket', chance(.5) ? 'far' : 'far2', r() * 2, 0, .018);
       if (S.id === 'reef' && chance(.28)) q('bubbles', chance(.5) ? 'far' : 'far2', r() * 3, 0, .07);
       if (S.id === 'peaks') { if (b === 0 && chance(.45)) q('wind', 'far', 0, 0, .07, dur * 2); if (!rest && b === 0) q('sleigh', 'perc', 0, 69, .03); }
+      if (S.id === 'town') { if (chance(.1)) q('bird', chance(.5) ? 'far' : 'far2', r() * 3, 0, .02); if (P.song && b % 2 === 0) q('clap', 'perc', 3, 69, .03); }
+      if (S.id === 'race' && b === 0) { if (chance(.35)) q('wind', chance(.5) ? 'far' : 'far2', 0, 0, .06, 3); if (!rest) q('mute', 'arp', 2.5, V[2], .14); }
+      if (S.id === 'jungle') { if (chance(.16)) q('bird', chance(.5) ? 'far' : 'far2', r() * 3, 0, .022); if (!rest && b % 2 === 0) { q('bongo', 'perc', 3, 65, .12); q('bongo', 'perc', 3.5, 58, .1); } }
       if (S.id === 'sky' && b === 0 && chance(.5)) q('wind', 'far2', 0, 0, .07, dur * 2.5);
       return;
     }
@@ -555,6 +617,25 @@ export function createAudio(given = null, opts = {}) {
       q('bass', 'bass', 0, root, .5); q('bass', 'bass', 2, fifth, .42); for (const at of [1, 3]) V.slice(0, 3).forEach((m) => q('uke', 'chord', at, m, .17)); if (L) for (const at of [1.5, 3.5]) V.slice(1, 3).forEach((m) => q('uke', 'chord', at, m, .1));
       if (!(P.i === 0 && b < 1)) sing('glock', 'lead', P.wow ? 88 : 81, .26, { dbl: null }); if (L > 1) sing('strings', 'pad', 69, .15, { long: true });
       if (L) padChord('strings', 57, 3, P.wow ? .24 : .13); if (P.wow) padChord('choir', 64, 3, .28); if (L > 1) { for (const at of [0, 2]) q('thump', 'bass', at, 0, .36); const A = chordAt(76, 4); [0, 1, 2, 3].forEach((k, i) => q('celesta', 'arp', 2 + i * .5, A[k], .14)); }
+    } else if (S.id === 'town') {
+      const V = chordAt(60, 3), X = lateAt(60, 3), root2 = name2 ? nearLow(key + late[0]) : fifth;
+      q('bass', 'bass', 0, root, .5); q('bass', 'bass', 2, root2, .45); for (const [at, C] of [[1, V], [3, X]]) C.forEach((m, i) => q('uke', 'chord', at + i * .02, m, .26)); if (L > 1) for (const [at, C] of [[1.5, V], [3.5, X]]) C.forEach((m) => q('uke', 'chord', at, m, .13));
+      const lead = P.wow ? 'xylo' : P.i % 2 ? 'xylo' : 'toy'; sing(lead, 'lead', 80, .4, { dbl: P.wow ? 'glock' : null }); if (P.wow) { sing('toy', 'lead', 80, .24); padChord('choir', 60, 3, .24); }
+      if (L) { q('clap', 'perc', 1, 69, .14); q('clap', 'perc', 3, 69, .14); if (b === 3) q('clap', 'perc', 3.5, 69, .12); } if (L > 1) { q('thump', 'bass', 0, 0, .34); q('thump', 'bass', 2, 0, .3); for (const at of [.5, 1.5, 2.5, 3.5]) q('shaker', 'perc', at, 69, .07); }
+      if (L !== 1 && !name2) padChord(P.wow ? 'strings' : 'warm', 55, 3, .13); if (L > 1) { const A = chordAt(77, 3), B = lateAt(77, 3); [[.5, A[1]], [1.5, A[2]], [2.5, B[1]], [3.5, B[2]]].forEach(([at, m]) => q('toy', 'arp', at, m, .11)); }
+    } else if (S.id === 'race') {
+      const V = chordAt(59, 3), oct = root + 12, line = [[[0, root, .5], [.75, root, .34], [1.5, oct, .36], [2, root, .42], [2.75, fifth, .34], [3.5, oct, .3]], [[0, root, .5], [.5, oct, .28], [1.25, root, .34], [2, fifth, .42], [2.75, oct, .32], [3.25, fifth, .3], [3.5, root, .32]]][P.arp % 2];
+      for (const [at, m, v] of line) q('funk', 'bass', at, m, v); const G = L ? [.5, .75, 1.5, 2.25, 2.5, 3.25, 3.75] : [.5, 1.5, 2.5, 3.5]; for (const at of G) V.forEach((m) => q('mute', 'chord', at, m, at % 1 === .5 ? .24 : .16));
+      for (let i = 0; i < 8; i++) q('hat', 'perc', i / 2, 69, i % 2 ? .1 : .06); q('thump', 'bass', 0, 0, .42); if (L) { q('thump', 'bass', 2, 0, .38); q('thump', 'bass', 2.75, 0, .24); q('snare', 'perc', 1, 69, .15); q('snare', 'perc', 3, 69, .15); if (b === 3) { q('snare', 'perc', 3.5, 69, .08); q('snare', 'perc', 3.75, 69, .11); } }
+      if (!(P.i === 0 && b < 1)) sing('synth', 'lead', P.wow ? 80 : 74, P.wow ? .3 : .27, { long: true, dbl: P.wow ? 'glock' : null }); if (L !== 1) for (const at of [0, 1.5]) chordAt(62, 4).forEach((m) => q('epiano', 'arp', at, m, .13));
+      if (L > 1) padChord('strings', 56, 3, P.wow ? .26 : .14); if (P.wow) padChord('choir', 64, 3, .28); if (b === 0 && P.i % 2 === 0) q('wind', P.i % 4 ? 'far' : 'far2', 0, 0, .12, dur * .9);
+    } else if (S.id === 'jungle') {
+      const V = chordAt(58, 5), pat = [[0, 2, 4, 1, 3, 2], [0, 1, 3, 2, 4, 2], [2, 0, 3, 1, 4, 3], [0, 3, 1, 4, 2, 1]][P.arp]; [0, .5, 1.5, 2, 3, 3.5].forEach((at, i) => { if (L || i % 2 === 0) q('marimba', 'arp', at, V[pat[i]], i % 3 ? .2 : .3); });
+      q('bass', 'bass', 0, root, .5); q('bass', 'bass', 1.5, fifth, .36); q('bass', 'bass', 2.5, root + 12, .34); if (L) q('bass', 'bass', 3.5, fifth, .3);
+      for (const [at, m, v] of L ? [[0, 58, .4], [.75, 65, .24], [1, 65, .3], [1.5, 65, .2], [2, 58, .36], [2.5, 65, .26], [3, 65, .32], [3.25, 65, .16], [3.5, 58, .28]] : [[0, 58, .34], [1, 65, .24], [2.5, 65, .2], [3, 58, .26]]) q('bongo', 'perc', at, m, v);
+      if (L) for (let i = 0; i < 8; i++) q('shaker', 'perc', i / 2, 69, i % 2 ? .12 : .06); if (L > 1) { q('thump', 'bass', 0, 0, .36); q('thump', 'bass', 2, 0, .3); }
+      if (!(P.i === 0 && b < 1)) { sing('kalimba', 'lead', P.wow ? 80 : 75, .4, { dbl: 'xylo' }); if (P.wow) sing('whistle', 'lead', 80, .12, { long: true }); } if (P.wow) { padChord('strings', 55, 3, .24); padChord('choir', 62, 3, .28); } else if (L !== 1) padChord('warm', 53, 3, .15);
+      if (b === 3 && (P.i === 0 || chance(.55))) q('slidew', 'far2', 2, 70, .09, spb * 1.5); if (chance(.25)) q('bird', chance(.5) ? 'far' : 'far2', r() * 3, 0, .045);
     } else {
       const A = chordAt(51, 9), up = [0, 1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5], n = L ? 12 : 6; for (let i = 0; i < n; i++) q('harp', 'arp', i * 3 / n, A[(P.arp % 2 ? up : [0, 2, 1, 3, 2, 4, 3, 5, 4, 6, 5, 7])[L ? i : i * 2]], .2 - .004 * i);
       padChord('strings', 55, 4, P.wow ? .36 : .26); q('bass', 'bass', 0, root, .46); if (L) q('bass', 'bass', 2, fifth, .26);
@@ -578,7 +659,7 @@ export function createAudio(given = null, opts = {}) {
     if (!ctx) return; const w = wanted;
     if (song && w && song.id === w.id && song.mode === w.mode) return;
     if (song) { endSong(song); song = null; }
-    if (w) { lastWorld = w.id; song = makeSong(w.id, w.mode); if (!offline()) pump(); }
+    if (w) { lastWorld = w.id; if (M.todo && WORLDS[w.id].warm) M.todo.unshift(...WORLDS[w.id].warm); song = makeSong(w.id, w.mode); if (!offline()) pump(); }
   }
   function sync() { // run only while visible and not muted; ramps first, so nothing clicks
     if (!ctx || offline()) return; const on = !hidden && !muted, t = ctx.currentTime; clearTimeout(sleepT);
@@ -609,11 +690,11 @@ export function createAudio(given = null, opts = {}) {
     /** i = how many pieces are in place now (1..total). */
     snap(i, total = 40) {
       if (!awake()) return; const W = world(), x = clamp((i - 1) / Math.max(1, total - 1), 0, 1), k = Math.round(x * 39), ph = Math.floor(k / 8), n = k % 8, [A, B] = W.tune, h = harmony();
-      const line = ph === 0 ? A : ph === 1 ? (n > 5 ? B : A) : ph === 2 ? B : ph === 3 ? A : CLIMB, d = line[n] + (ph === 3 ? 2 : 0), base = W.key < 60 ? W.key + 12 : W.key;
-      const want = degree(base, h.sc, d); let m = nearTone(W.key, h.chord, want);
-      if (lastSnap && lastSnap.m === m && lastSnap.want !== want) { const s = want > lastSnap.want ? 1 : -1; do m += s; while (!inChord(W.key, h.chord, m)); } // keep the tune moving
+      const line = ph === 0 ? A : ph === 1 ? (n > 5 ? B : A) : ph === 2 ? B : ph === 3 ? A : CLIMB, d = W.song40 ? W.song40[k] : line[n] + (ph === 3 ? 2 : 0), base = W.key < 60 ? W.key + 12 : W.key;
+      const want = degree(base, W.song40 ? MAJOR : h.sc, d); let m = W.song40 ? want : nearTone(W.key, h.chord, want); // a known tune is played as written
+      if (!W.song40 && lastSnap && lastSnap.m === m && lastSnap.want !== want) { const s = want > lastSnap.want ? 1 : -1; do m += s; while (!inChord(W.key, h.chord, m)); } // keep the tune moving
       lastSnap = { m, want }; opts.onNote?.({ inst: 'snap', t: ctx.currentTime, midi: m, chord: h.name });
-      fire('ui', UI, 'snap', { data: { m, x, lead: W.lead === 'glock' ? 'celesta' : W.lead }, send: .22, force: true });
+      fire('ui', UI, 'snap', { volume: W.snapVol ?? 1, data: { m, x, lead: W.lead === 'glock' ? 'celesta' : W.lead }, send: .22, force: true });
     },
     shatter() { fire('ui', UI, 'shatter', { send: .2, gap: .5, force: true }); },
     solved() { duck(.12, 2.4); fire('ui', UI, 'solved', { send: .25, gap: .5, force: true }); },

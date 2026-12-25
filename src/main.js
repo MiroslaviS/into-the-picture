@@ -1,4 +1,4 @@
-// Game flow: title -> (arrive -> puzzle -> picture opens -> flight) x 5 -> finale.
+// Game flow: title -> (arrive -> cruise to today's stop -> puzzle -> picture opens -> flight) for every world of a journey -> finale.
 import * as THREE from 'three';
 import { Stage, PICTURE_ASPECT } from './engine/stage.js';
 import { Board } from './puzzle/board.js';
@@ -7,11 +7,17 @@ import { Fx } from './fx.js';
 import { audio } from './audio.js';
 import { clamp, smooth } from './kit.js';
 
-const ORDER = ['meadow', 'forest', 'reef', 'peaks', 'sky'], WIPE = 1.6;
+// Each journey ends in its own finale. In `open` journeys the child may start at any world; otherwise worlds unlock one by one.
+const JOURNEYS = [{ worlds: ['meadow', 'forest', 'reef', 'peaks', 'sky'] }];
+const ORDER = JOURNEYS.flatMap((j) => j.worlds), WIPE = 1.6;
+const journeyOf = (i) => JOURNEYS.find((j) => j.worlds.includes(ORDER[i])), firstOf = (i) => ORDER.indexOf(journeyOf(i).worlds[0]), isLast = (i) => journeyOf(i).worlds.at(-1) === ORDER[i];
+const isOpen = (i) => journeyOf(i).open || i === firstOf(i) || i <= save.unlocked || save.done.includes(ORDER[i - 1]);
+// Where a flight can stop to become a puzzle, in flight seconds. Each visit to a world uses the next one, so the picture changes.
+const STOPS = { meadow: [0, 9, 24, 11.5, 19.5], forest: [0, 20.8, 4.5, 10], reef: [0, 17, 5.5, 14], peaks: [0, 18.5, 7.5], sky: [0, 23.2, 6, 13] };
 const $ = (id) => document.getElementById(id);
 const store = { get() { try { return JSON.parse(localStorage.getItem('into-the-picture')) ?? {}; } catch { return {}; } }, set(v) { try { localStorage.setItem('into-the-picture', JSON.stringify(v)); } catch { /* private mode */ } } };
-const save = { unlocked: 0, at: 0, done: [], count: 40, muted: false, placed: {}, ...store.get() };
-if (!GRIDS[save.count]) save.count = 40; save.at = clamp(save.at | 0, 0, 4); save.unlocked = clamp(save.unlocked | 0, 0, 4);
+const save = { unlocked: 0, at: 0, done: [], count: 40, muted: false, placed: {}, view: {}, ...store.get() };
+if (!GRIDS[save.count]) save.count = 40; save.at = clamp(save.at | 0, 0, ORDER.length - 1); save.unlocked = clamp(save.unlocked | 0, 0, JOURNEYS[0].worlds.length - 1);
 // Dev mode: add #dev to the address. Shows the lightning button, opens every world, and leaves saved progress alone.
 let dev = location.hash === '#dev', rush = false;
 // How fast the camera travels. The dev slider changes it and this device remembers it, also for normal play.
@@ -24,6 +30,7 @@ const fx = new Fx($('fx')); let W = 1, H = 1, maxRatio = 1, ratio = 1;
 const pic = new THREE.WebGLRenderTarget(16, 10, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, anisotropy: 4 });
 
 /* ---- state ---- */
+let stopAt = 0, rideT = 0; // flight second of the current picture; seconds since the camera set off
 let mode = 'load', world = null, idx = 0, run = 0; // run: bumped whenever the player leaves, so stale async steps stop
 let time = 6, clock = 0, drift = 0, wipe = 0, wipeTo = 0, live = false, wake = null;
 const worlds = new Map(); // id -> Promise<world>, at most the current and the next one
@@ -33,7 +40,8 @@ function loadWorld(i) {
   return worlds.get(id);
 }
 function keepOnly(...keep) { for (const [id, p] of worlds) if (!keep.includes(id)) { worlds.delete(id); p.then((w) => w.dispose(), () => {}); } }
-function setWorld(i, w) { idx = i; world = w; stage.use(w); time = 6; document.documentElement.style.setProperty('--accent', w.def.theme.accent); }
+const viewOf = (i) => (save.view[ORDER[i]] | 0) % STOPS[ORDER[i]].length;
+function setWorld(i, w) { idx = i; stopAt = STOPS[ORDER[i]][viewOf(i)]; world = w; stage.use(w); time = 6; document.documentElement.style.setProperty('--accent', w.def.theme.accent); }
 const wipeColors = (w) => { stage.grade.uniforms.wa.value.set(w.def.wipe[0]).convertLinearToSRGB(); stage.grade.uniforms.wb.value.set(w.def.wipe[1]).convertLinearToSRGB(); };
 /** resolves when clock (seconds of the running phase) reaches s; s may be a function */
 const until = (s) => new Promise((ok) => { wake = { s, ok }; });
@@ -55,7 +63,7 @@ const board = new Board({
   snap(i, n, [x, y], p) { audio.snap(i, n); fx.burst(x, y, { n: 10, size: 9, speed: 200, colors: [world.def.theme.accent, '#ffd23f', '#fff'] }); (save.placed[key()] ??= []).push(p.id); persist(); $('hint').classList.remove('nudge'); },
   solved: () => openPicture(),
 });
-const key = () => ORDER[idx] + save.count; let lastTouch = 0;
+const key = () => ORDER[idx] + save.count + (viewOf(idx) ? '.' + viewOf(idx) : ''); let lastTouch = 0;
 
 async function goTitle() {
   const me = ++run; idx = save.at; ui('title'); audio.music(null); const cover = mode !== 'load'; if (cover) { wipeTo = 1; if (!world || board.at === 'board' || live) { mode = 'cover'; } await wait(cover ? 1.0 : 0); if (me !== run) return; }
@@ -65,22 +73,24 @@ async function goTitle() {
 async function startWorld(i, direct) { // direct: the title already shows this very view
   const me = ++run; $('title').classList.add('off'); ui('ride');
   if (!direct) { if (world) wipeColors(world); wipeTo = 1; audio.wipe(); await wait(1.15); if (me !== run) return; }
-  const w = await loadWorld(i); if (me !== run) return; save.at = i; save.unlocked = Math.max(save.unlocked, i); persist(); keepOnly(ORDER[i]);
+  const w = await loadWorld(i); if (me !== run) return; save.at = i; persist(); keepOnly(ORDER[i]);
   if (direct) { mode = 'settle'; clock = 0; await until(0.35); if (me !== run) return; } else { live = false; board.clear(); board.at = null; setWorld(i, w); sizeForScreen(); await arrive(me); if (me !== run) return; }
   puzzle(me);
 }
-async function arrive(me) { mode = 'arrive'; pace.frames.length = 0; clock = 0; wipeTo = 0; audio.music(ORDER[idx], 'puzzle'); await until(world.arrive ? world.arrive.duration + 0.25 : 1.6); return me === run; }
+async function arrive(me) { mode = 'arrive'; pace.frames.length = 0; clock = 0; wipeTo = 0; audio.music(ORDER[idx], 'puzzle'); await until(world.arrive ? world.arrive.duration + 0.25 : 1.6); if (me !== run) return false;
+  if (stopAt > 0) { mode = 'cruise'; pace.frames.length = 0; clock = 0; rush = false; audio.music(ORDER[idx], 'flight'); await until(stopAt); if (me !== run) return false; mode = 'settle'; clock = 0; await until(0.35); }
+  return me === run; }
 async function puzzle(me) {
-  sizeForPicture(); world.path.apply(stage.camera, 0); stage.render(pic); mode = 'puzzle'; save.placed[key()] ??= []; if (save.placed[key()].length >= save.count) save.placed[key()] = [];
-  board.setup({ count: save.count, seed: idx * 100 + save.count, texture: pic.texture, felt: world.def.theme.felt, placed: save.placed[key()] }); ui('puzzle'); audio.music(ORDER[idx], 'puzzle'); $('eye').setAttribute('aria-pressed', 'false'); await board.breakApart(); if (me !== run) return; lastTouch = performance.now();
-  if (idx < 4) wait(0.6).then(() => me === run && loadWorld(idx + 1).catch(console.error)); // build the next world while the child plays
+  sizeForPicture(); world.path.apply(stage.camera, stopAt); stage.render(pic); mode = 'puzzle'; save.placed[key()] ??= []; if (save.placed[key()].length >= save.count) save.placed[key()] = [];
+  board.setup({ count: save.count, seed: idx * 100 + save.count + viewOf(idx) * 1000, texture: pic.texture, felt: world.def.theme.felt, placed: save.placed[key()] }); ui('puzzle'); audio.music(ORDER[idx], 'puzzle'); $('eye').setAttribute('aria-pressed', 'false'); await board.breakApart(); if (me !== run) return; lastTouch = performance.now();
+  if (!isLast(idx)) wait(0.6).then(() => me === run && loadWorld(idx + 1).catch(console.error)); // build the next world while the child plays
 }
 async function openPicture() {
-  const me = run, next = idx + 1; ui('ride'); audio.solved(); fx.confetti(); await board.celebrate(); if (me !== run) return;
+  const me = run, last = isLast(idx), next = idx + 1; ui('ride'); audio.solved(); fx.confetti(); await board.celebrate(); if (me !== run) return;
   mode = 'opening'; live = true; audio.reveal(); wait(1.3).then(() => me === run && audio.music(ORDER[idx], 'flight')); await wait(0.9); if (me !== run) return; await board.open(); if (me !== run) return;
-  save.placed[key()] = []; if (!save.done.includes(ORDER[idx])) save.done.push(ORDER[idx]); save.unlocked = Math.max(save.unlocked, Math.min(4, next)); save.at = Math.min(4, next); persist();
-  live = false; sizeForScreen(); board.clear(); board.at = null; mode = 'flight'; rush = false; pace.frames.length = 0; clock = 0; const D = world.path.duration;
-  if (next > 4) { await until(D); if (me !== run) return; mode = 'finale'; save.at = 0; persist(); audio.finale(); fx.confetti(200); for (const s of [5, 11, 18]) wait(s).then(() => me === run && fx.confetti(110)); await wait(9); if (me !== run) return; ui('finale'); return; }
+  save.placed[key()] = []; save.view[ORDER[idx]] = viewOf(idx) + 1; if (!save.done.includes(ORDER[idx])) save.done.push(ORDER[idx]); save.at = last ? firstOf(idx) : next; persist();
+  live = false; sizeForScreen(); board.clear(); board.at = null; mode = 'flight'; rush = false; pace.frames.length = 0; clock = stopAt; rideT = 0; const D = world.path.duration;
+  if (last) { await until(D); if (me !== run) return; mode = 'finale'; audio.finale(); fx.confetti(200); for (const s of [5, 11, 18]) wait(s).then(() => me === run && fx.confetti(110)); await wait(9); if (me !== run) return; ui('finale'); return; }
   loadWorld(next).catch(console.error); await until(() => D - WIPE * speedNow); /* the clouds always get their full time */ if (me !== run) return; wipeColors(world); wipeTo = 1; audio.wipe(); await until(D); if (me !== run) return;
   const w = await loadWorld(next); if (me !== run) return; setWorld(next, w); keepOnly(ORDER[next]); await arrive(me); if (me === run) puzzle(me);
 }
@@ -92,15 +102,18 @@ document.querySelector('h1').innerHTML = [...'Into the Picture'].map((c, i) => c
 $('counts').innerHTML = Object.entries(GRIDS).map(([n, [c, r]]) => `<button role="radio" data-n="${n}" aria-label="${n} pieces"><svg viewBox="0 0 38 26">${Array.from({ length: c * r }, (_, i) => `<rect x="${(i % c) * 38 / c + 0.6}" y="${Math.floor(i / c) * 26 / r + 0.6}" width="${38 / c - 1.2}" height="${26 / r - 1.2}" rx="1.2"/>`).join('')}</svg>${n}</button>`).join('');
 const drawCounts = () => $('counts').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', +b.dataset.n === save.count)); drawCounts();
 $('counts').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; audio.unlock(); audio.click(); save.count = +b.dataset.n; persist(); drawCounts(); };
-$('map').innerHTML = ORDER.map((id, i) => `<button data-i="${i}" style="background-image:url(assets/${id}.jpg)" aria-label="World ${i + 1}"></button>`).join('');
-const drawMap = () => $('map').querySelectorAll('button').forEach((b, i) => { b.disabled = !dev && i > save.unlocked; b.className = [save.done.includes(ORDER[i]) && 'done', i === idx && 'now'].filter(Boolean).join(' '); });
+$('map').innerHTML = JOURNEYS.map((j) => `<div>${j.worlds.map((id) => ORDER.indexOf(id)).map((i) => `<button data-i="${i}" style="background-image:url(assets/${ORDER[i]}.jpg)" aria-label="World ${i + 1}"></button>`).join('')}</div>`).join('');
+$('map').classList.toggle('many', JOURNEYS.length > 1);
+const drawMap = () => $('map').querySelectorAll('button').forEach((b, i) => { b.disabled = !dev && !isOpen(i); b.className = [save.done.includes(ORDER[i]) && 'done', i === idx && 'now'].filter(Boolean).join(' '); });
 $('map').onclick = (e) => { const b = e.target.closest('button'); if (!b || b.disabled || mode !== 'title') return; audio.unlock(); audio.click(); const i = +b.dataset.i; startWorld(i, i === idx); };
 $('play').onclick = () => { if (mode !== 'title') return; audio.unlock(); audio.click(); audio.music(ORDER[idx], 'puzzle'); startWorld(idx, true); };
 $('home').onclick = () => { audio.click(); if (world) wipeColors(world); goTitle(); };
 $('eye').onclick = () => { const on = board.ghostTo < 0.4; board.ghostTo = on ? 0.7 : 0.2; $('eye').setAttribute('aria-pressed', on); audio.click(); };
 $('hint').onclick = () => { if (board.hint()) audio.hint(); $('hint').classList.remove('nudge'); lastTouch = performance.now(); };
 const showDev = () => { dev = location.hash === '#dev'; $('cheat').hidden = $('speed').hidden = !dev; if (mode === 'title') drawMap(); }; addEventListener('hashchange', showDev); showDev();
-$('cheat').onclick = () => { if (mode === 'puzzle') board.autoSolve(); else if (mode === 'flight') rush = true; };
+$('cheat').onclick = () => { if (mode === 'puzzle') board.autoSolve(); else if (mode === 'flight' || mode === 'cruise') rush = true; };
+$('other').onclick = async () => { // another picture of the same world
+  if (mode !== 'title' || wipeTo) return; audio.unlock(); audio.click(); audio.wipe(); const me = run; wipeColors(world); wipeTo = 1; await wait(1.05); if (me !== run || mode !== 'title') return; save.view[ORDER[idx]] = viewOf(idx) + 1; persist(); stopAt = STOPS[ORDER[idx]][viewOf(idx)]; wipeTo = 0; };
 const drawSpeed = () => { $('speedIn').value = speed; $('speedOut').textContent = speed.toFixed(2) + '×'; }; drawSpeed();
 const setSpeed = (v) => { speed = clamp(+v || SPEED, 0.5, 4); drawSpeed(); try { localStorage.setItem(SPEED_KEY, speed); } catch { /* private mode */ } };
 $('speedIn').oninput = (e) => setSpeed(e.target.value); $('speedOut').onclick = () => setSpeed(SPEED);
@@ -111,7 +124,7 @@ const gl = $('gl');
 gl.addEventListener('pointerdown', (e) => {
   audio.unlock(); if (e.button > 0) return;
   if (mode === 'puzzle') { if (board.down(e.pointerId, e.clientX, e.clientY, e.pointerType !== 'mouse')) { try { gl.setPointerCapture(e.pointerId); } catch { /* synthetic */ } } return; }
-  if (['flight', 'arrive', 'finale', 'title'].includes(mode)) {
+  if (['flight', 'cruise', 'arrive', 'finale', 'title'].includes(mode)) {
     const hit = world.pick({ x: e.clientX / W * 2 - 1, y: 1 - e.clientY / H * 2 }, stage.camera);
     if (hit) { hit.onTap?.(); fx.burst(e.clientX, e.clientY, { shapes: ['star', 'heart'], n: 12 }); } else { fx.burst(e.clientX, e.clientY, { n: 5, size: 7, speed: 130, shapes: ['dot'], gravity: 100 }); if (mode !== 'title') audio.sfx('pop', { volume: 0.4 }); }
   }
@@ -128,18 +141,21 @@ function frame(now) {
   const dt = real; // display timestamps are already even; smoothing them would add judder
   wipe += clamp(wipeTo - wipe, -dt / 1.1, dt / (WIPE - 0.35)); stage.grade.uniforms.wipe.value = wipe;
   if (!world) return; const cam = stage.camera;
-  if (mode !== 'puzzle' && mode !== 'load') { time += dt; speedNow += (speed - speedNow) * Math.min(1, dt * 4); const riding = mode === 'flight' || mode === 'arrive'; clock += dt * (rush && mode === 'flight' && clock < world.path.duration - 4 * speedNow ? Math.max(6, speedNow) : riding ? speedNow : 1); }
-  if (mode === 'flight') { world.path.apply(cam, clock); perf.frames++; if (raw > 0.034) perf.long++; perf.worst = Math.max(perf.worst, raw); }
+  if (mode !== 'puzzle' && mode !== 'load') { time += dt; speedNow += (speed - speedNow) * Math.min(1, dt * 4); const cruise = mode === 'cruise', riding = cruise || mode === 'flight'; let v = 1; rideT += dt;
+    if (riding) { const end = cruise ? stopAt : world.path.duration; v = rush && clock < end - 4 * speedNow ? Math.max(6, speedNow) : speedNow; if (cruise) v *= Math.min(1, (Math.max(0, stopAt - clock) / (1.5 * speedNow)) ** 0.667); else v *= smooth(0, stopAt > 0 ? 2.4 : 0.9, rideT); } else if (mode === 'arrive') v = speedNow;
+    clock += dt * v; if (cruise && stopAt - clock < 0.002) clock = stopAt; }
+  if (mode === 'cruise') world.path.apply(cam, clock);
+  else if (mode === 'flight') { world.path.apply(cam, clock); perf.frames++; if (raw > 0.034) perf.long++; perf.worst = Math.max(perf.worst, raw); }
   else if (mode === 'arrive') world.arrive ? world.arrive.apply(cam, clock) : world.path.apply(cam, 0);
   else if (mode === 'finale') world.path.apply(cam, world.path.duration);
-  else if (mode !== 'cover') world.path.apply(cam, 0);
+  else if (mode !== 'cover') world.path.apply(cam, stopAt);
   if (mode !== 'puzzle' && mode !== 'cover' && mode !== 'load') world.update(time, dt, cam);
   if (mode === 'puzzle' && board.interactive && raw < 0.05) { const f = pace.frames; f.push(raw); if (f.length >= 90) { pace.refresh = clamp(f.sort((a, b) => a - b)[45], 1 / 240, 1 / 58); f.length = 0; } }
   if (mode === 'puzzle' || mode === 'opening' || (mode === 'cover' && board.at)) {
     if (mode === 'opening') { stage.grade.uniforms.wipe.value = 0; stage.render(pic); }
     board.update(dt); stage.renderer.setRenderTarget(null); board.render(stage.renderer); if (wipe > 0.001) coverPuzzle();
     if (mode === 'puzzle' && board.interactive && now - lastTouch > 40000) { $('hint').classList.add('nudge'); lastTouch = now; }
-  } else if (mode !== 'load') { stage.render(); if (mode === 'flight' || mode === 'arrive' || mode === 'title') settle(raw); }
+  } else if (mode !== 'load') { stage.render(); if (['flight', 'cruise', 'arrive', 'title'].includes(mode)) settle(raw); }
   fx.update(dt); if (wake && clock >= (typeof wake.s === 'function' ? wake.s() : wake.s)) { const { ok } = wake; wake = null; ok(); }
 }
 /** Finds the sharpest picture this device can draw without missing display refreshes. */
@@ -160,5 +176,5 @@ function coverPuzzle() {
   over.material.uniforms.wipe.value = wipe; over.material.uniforms.asp.value = W / H; const a = r.autoClear; r.autoClear = false; r.render(over, board.cam); r.autoClear = a;
 }
 
-window.game = { get speed() { return speedNow; }, get wipe() { return wipe; }, get mode() { return mode; }, get idx() { return idx; }, get clock() { return clock; }, get ratio() { return ratio; }, board, perf, stage, save, get world() { return world; }, /** for tests */ skipTo(s) { clock = s; } };
+window.game = { get stopAt() { return stopAt; }, STOPS, get speed() { return speedNow; }, get wipe() { return wipe; }, get mode() { return mode; }, get idx() { return idx; }, get clock() { return clock; }, get ratio() { return ratio; }, board, perf, stage, save, get world() { return world; }, /** for tests */ skipTo(s) { clock = s; } };
 resize(); requestAnimationFrame(frame); goTitle().catch((e) => { console.error(e); $('fail').hidden = false; });

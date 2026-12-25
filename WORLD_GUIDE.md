@@ -5,7 +5,16 @@ The child solves a 40-piece jigsaw. The jigsaw picture IS the live 3D world seen
 When solved, the picture comes alive and the camera flies through that world for about 30 s, then into an exit; a
 puffy wipe covers the screen and the next world begins. The child can tap things during the flight and they react.
 
-Order: meadow -> forest -> reef -> peaks -> sky.
+Journey 1: meadow -> forest -> reef -> peaks -> sky (finale). Journey 2: town -> race -> jungle (finale).
+The finished worlds in `src/worlds/` set the quality bar: study `meadow` and `sky` (code and `shots/*/strip.png`) before you start.
+
+**Several pictures per world.** On later visits the camera stops at another moment of the flight and THAT view becomes the
+puzzle. So besides t=0, plan three or four more moments (spread out, the last at least 8 s before the end) that are complete
+pictures by themselves: a clear hero in the frame, no dull 8 x 5 cells, nothing important cut off, and still fine if the
+camera rests there for a second. List them in your report as `stops: [0, ...]` seconds.
+
+**Original designs only.** The game is on a public website: no characters, logos, names, costumes or signature props from any
+existing brand, show or game. Invent your own.
 
 ## Files
 - You own ONLY `src/worlds/<id>.js` (you may split into `src/worlds/<id>/*.js`). Others are working in the same folder
@@ -25,7 +34,8 @@ ctx: `scene, sun, hemi, fog, sky` (sky dome uniforms top/mid/hor/bot/sunC/sunD/k
 `renderer`, `sfx(name)`, `await ctx.tick()` (call between build steps so no block exceeds ~40 ms; the next world is built
 while the child is dragging puzzle pieces).
 Sounds: pop boing chirp moo baa oink quack woof meow squeak ribbit bell sparkle splash bubble whoosh honk giggle twinkle
-growl drum snore whale crystal toot hoot neigh cluck purr slide cheer
+growl drum snore whale crystal toot hoot neigh cluck purr slide cheer vroom beep skid crate roar rattle
+Tie story beats to the camera's position on the path, not to `t` (the camera may pause for minutes, and its speed can be 0.5x to 4x); `meadow.js` shows how.
 Animate from `t` only (deterministic, no Math.random; use rng(seed)), and never allocate per frame.
 
 ## Look at your work: this is the job
