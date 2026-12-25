@@ -1,0 +1,14 @@
+{
+  "name": "puzzle-world",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}

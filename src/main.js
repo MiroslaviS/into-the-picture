@@ -1,0 +1,164 @@
+// Game flow: title -> (arrive -> puzzle -> picture opens -> flight) x 5 -> finale.
+import * as THREE from 'three';
+import { Stage, PICTURE_ASPECT } from './engine/stage.js';
+import { Board } from './puzzle/board.js';
+import { GRIDS } from './puzzle/shapes.js';
+import { Fx } from './fx.js';
+import { audio } from './audio.js';
+import { clamp, smooth } from './kit.js';
+
+const ORDER = ['meadow', 'forest', 'reef', 'peaks', 'sky'], WIPE = 1.6;
+const $ = (id) => document.getElementById(id);
+const store = { get() { try { return JSON.parse(localStorage.getItem('into-the-picture')) ?? {}; } catch { return {}; } }, set(v) { try { localStorage.setItem('into-the-picture', JSON.stringify(v)); } catch { /* private mode */ } } };
+const save = { unlocked: 0, at: 0, done: [], count: 40, muted: false, placed: {}, ...store.get() };
+if (!GRIDS[save.count]) save.count = 40; save.at = clamp(save.at | 0, 0, 4); save.unlocked = clamp(save.unlocked | 0, 0, 4);
+// Dev mode: add #dev to the address. Shows the lightning button, opens every world, and leaves saved progress alone.
+let dev = location.hash === '#dev', rush = false;
+// How fast the camera travels. The dev slider changes it and this device remembers it, also for normal play.
+const SPEED = 1.25, SPEED_KEY = 'into-the-picture-speed'; let speed = SPEED; try { speed = clamp(+localStorage.getItem(SPEED_KEY) || SPEED, 0.5, 4); } catch { /* private mode */ }
+let speedNow = speed; // eases to speed, so moving the slider never jerks the camera
+const persist = () => { if (!dev) store.set(save); };
+
+let stage; try { stage = new Stage($('gl')); } catch (e) { $('fail').hidden = false; $('load').classList.add('off'); throw e; }
+const fx = new Fx($('fx')); let W = 1, H = 1, maxRatio = 1, ratio = 1;
+const pic = new THREE.WebGLRenderTarget(16, 10, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, anisotropy: 4 });
+
+/* ---- state ---- */
+let mode = 'load', world = null, idx = 0, run = 0; // run: bumped whenever the player leaves, so stale async steps stop
+let time = 6, clock = 0, drift = 0, wipe = 0, wipeTo = 0, live = false, wake = null;
+const worlds = new Map(); // id -> Promise<world>, at most the current and the next one
+
+function loadWorld(i) {
+  const id = ORDER[i]; if (!worlds.has(id)) worlds.set(id, (async () => { const def = (await import(`./worlds/${id}.js`)).default; const w = await stage.load(def, { sfx: (n) => audio.sfx(n) }); await stage.warm(w); return w; })());
+  return worlds.get(id);
+}
+function keepOnly(...keep) { for (const [id, p] of worlds) if (!keep.includes(id)) { worlds.delete(id); p.then((w) => w.dispose(), () => {}); } }
+function setWorld(i, w) { idx = i; world = w; stage.use(w); time = 6; document.documentElement.style.setProperty('--accent', w.def.theme.accent); }
+const wipeColors = (w) => { stage.grade.uniforms.wa.value.set(w.def.wipe[0]).convertLinearToSRGB(); stage.grade.uniforms.wb.value.set(w.def.wipe[1]).convertLinearToSRGB(); };
+/** resolves when clock (seconds of the running phase) reaches s; s may be a function */
+const until = (s) => new Promise((ok) => { wake = { s, ok }; });
+const wait = (s) => new Promise((ok) => setTimeout(ok, s * 1000));
+
+/* ---- sizes ---- */
+const coverSize = () => W / H > PICTURE_ASPECT ? [W, W / PICTURE_ASPECT] : [H * PICTURE_ASPECT, H];
+function sizeForPicture() { const [w, h] = coverSize(), r = Math.min(ratio, 2560 / w); stage.setSize(w, h, r); pic.setSize(Math.round(w * r), Math.round(h * r)); }
+function sizeForScreen() { stage.setSize(W, H, ratio); }
+function resize() {
+  W = innerWidth; H = innerHeight; maxRatio = Math.min(devicePixelRatio || 1, 2, Math.sqrt(3.4e6 / (W * H))); ratio = Math.min(ratio || 9, maxRatio); if (mode === 'load') ratio = maxRatio;
+  stage.setCanvasSize(W, H, Math.min(devicePixelRatio || 1, 2)); fx.resize(W, H, devicePixelRatio || 1); board.resize(W, H);
+  if (live || mode === 'opening') sizeForPicture(); else if (mode !== 'puzzle') sizeForScreen();
+}
+
+/* ---- phases ---- */
+const board = new Board({
+  pick: () => { audio.pick(); lastTouch = performance.now(); }, drop: () => audio.drop(), shatter: () => audio.shatter(),
+  snap(i, n, [x, y], p) { audio.snap(i, n); fx.burst(x, y, { n: 10, size: 9, speed: 200, colors: [world.def.theme.accent, '#ffd23f', '#fff'] }); (save.placed[key()] ??= []).push(p.id); persist(); $('hint').classList.remove('nudge'); },
+  solved: () => openPicture(),
+});
+const key = () => ORDER[idx] + save.count; let lastTouch = 0;
+
+async function goTitle() {
+  const me = ++run; idx = save.at; ui('title'); audio.music(null); const cover = mode !== 'load'; if (cover) { wipeTo = 1; if (!world || board.at === 'board' || live) { mode = 'cover'; } await wait(cover ? 1.0 : 0); if (me !== run) return; }
+  const w = await loadWorld(idx); if (me !== run) return; keepOnly(ORDER[idx]); live = false; board.clear(); board.at = null; setWorld(idx, w); sizeForScreen(); mode = 'title'; drift = 0; wipeTo = 0; $('load').classList.add('off'); audio.music(ORDER[idx], 'puzzle');
+  $('title').classList.remove('off'); drawMap();
+}
+async function startWorld(i, direct) { // direct: the title already shows this very view
+  const me = ++run; $('title').classList.add('off'); ui('ride');
+  if (!direct) { if (world) wipeColors(world); wipeTo = 1; audio.wipe(); await wait(1.15); if (me !== run) return; }
+  const w = await loadWorld(i); if (me !== run) return; save.at = i; save.unlocked = Math.max(save.unlocked, i); persist(); keepOnly(ORDER[i]);
+  if (direct) { mode = 'settle'; clock = 0; await until(0.35); if (me !== run) return; } else { live = false; board.clear(); board.at = null; setWorld(i, w); sizeForScreen(); await arrive(me); if (me !== run) return; }
+  puzzle(me);
+}
+async function arrive(me) { mode = 'arrive'; pace.frames.length = 0; clock = 0; wipeTo = 0; audio.music(ORDER[idx], 'puzzle'); await until(world.arrive ? world.arrive.duration + 0.25 : 1.6); return me === run; }
+async function puzzle(me) {
+  sizeForPicture(); world.path.apply(stage.camera, 0); stage.render(pic); mode = 'puzzle'; save.placed[key()] ??= []; if (save.placed[key()].length >= save.count) save.placed[key()] = [];
+  board.setup({ count: save.count, seed: idx * 100 + save.count, texture: pic.texture, felt: world.def.theme.felt, placed: save.placed[key()] }); ui('puzzle'); audio.music(ORDER[idx], 'puzzle'); $('eye').setAttribute('aria-pressed', 'false'); await board.breakApart(); if (me !== run) return; lastTouch = performance.now();
+  if (idx < 4) wait(0.6).then(() => me === run && loadWorld(idx + 1).catch(console.error)); // build the next world while the child plays
+}
+async function openPicture() {
+  const me = run, next = idx + 1; ui('ride'); audio.solved(); fx.confetti(); await board.celebrate(); if (me !== run) return;
+  mode = 'opening'; live = true; audio.reveal(); wait(1.3).then(() => me === run && audio.music(ORDER[idx], 'flight')); await wait(0.9); if (me !== run) return; await board.open(); if (me !== run) return;
+  save.placed[key()] = []; if (!save.done.includes(ORDER[idx])) save.done.push(ORDER[idx]); save.unlocked = Math.max(save.unlocked, Math.min(4, next)); save.at = Math.min(4, next); persist();
+  live = false; sizeForScreen(); board.clear(); board.at = null; mode = 'flight'; rush = false; pace.frames.length = 0; clock = 0; const D = world.path.duration;
+  if (next > 4) { await until(D); if (me !== run) return; mode = 'finale'; save.at = 0; persist(); audio.finale(); fx.confetti(200); for (const s of [5, 11, 18]) wait(s).then(() => me === run && fx.confetti(110)); await wait(9); if (me !== run) return; ui('finale'); return; }
+  loadWorld(next).catch(console.error); await until(() => D - WIPE * speedNow); /* the clouds always get their full time */ if (me !== run) return; wipeColors(world); wipeTo = 1; audio.wipe(); await until(D); if (me !== run) return;
+  const w = await loadWorld(next); if (me !== run) return; setWorld(next, w); keepOnly(ORDER[next]); await arrive(me); if (me === run) puzzle(me);
+}
+
+/* ---- interface ---- */
+function ui(s) { for (const b of ['home', 'cheat']) $(b).classList.toggle('off', s === 'title'); for (const b of ['eye', 'hint']) $(b).classList.toggle('off', s !== 'puzzle'); $('home').classList.toggle('nudge', s === 'finale'); $('speed').classList.toggle('off', s !== 'ride'); }
+const PAL = ['#ff5d8f', '#ff9f1c', '#2ec4b6', '#3a86ff', '#8ac926', '#b15cff'];
+document.querySelector('h1').innerHTML = [...'Into the Picture'].map((c, i) => c === ' ' ? '<span class="sp"></span>' : `<span aria-hidden="true" style="--c:${PAL[i % 6]};--r:${[-5, 4, -3, 6, -4][i % 5]}deg;--y:${[0, 0.04, -0.03, 0.02][i % 4]}em;--d:${-i * 0.23}s">${c}</span>`).join('');
+$('counts').innerHTML = Object.entries(GRIDS).map(([n, [c, r]]) => `<button role="radio" data-n="${n}" aria-label="${n} pieces"><svg viewBox="0 0 38 26">${Array.from({ length: c * r }, (_, i) => `<rect x="${(i % c) * 38 / c + 0.6}" y="${Math.floor(i / c) * 26 / r + 0.6}" width="${38 / c - 1.2}" height="${26 / r - 1.2}" rx="1.2"/>`).join('')}</svg>${n}</button>`).join('');
+const drawCounts = () => $('counts').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', +b.dataset.n === save.count)); drawCounts();
+$('counts').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; audio.unlock(); audio.click(); save.count = +b.dataset.n; persist(); drawCounts(); };
+$('map').innerHTML = ORDER.map((id, i) => `<button data-i="${i}" style="background-image:url(assets/${id}.jpg)" aria-label="World ${i + 1}"></button>`).join('');
+const drawMap = () => $('map').querySelectorAll('button').forEach((b, i) => { b.disabled = !dev && i > save.unlocked; b.className = [save.done.includes(ORDER[i]) && 'done', i === idx && 'now'].filter(Boolean).join(' '); });
+$('map').onclick = (e) => { const b = e.target.closest('button'); if (!b || b.disabled || mode !== 'title') return; audio.unlock(); audio.click(); const i = +b.dataset.i; startWorld(i, i === idx); };
+$('play').onclick = () => { if (mode !== 'title') return; audio.unlock(); audio.click(); audio.music(ORDER[idx], 'puzzle'); startWorld(idx, true); };
+$('home').onclick = () => { audio.click(); if (world) wipeColors(world); goTitle(); };
+$('eye').onclick = () => { const on = board.ghostTo < 0.4; board.ghostTo = on ? 0.7 : 0.2; $('eye').setAttribute('aria-pressed', on); audio.click(); };
+$('hint').onclick = () => { if (board.hint()) audio.hint(); $('hint').classList.remove('nudge'); lastTouch = performance.now(); };
+const showDev = () => { dev = location.hash === '#dev'; $('cheat').hidden = $('speed').hidden = !dev; if (mode === 'title') drawMap(); }; addEventListener('hashchange', showDev); showDev();
+$('cheat').onclick = () => { if (mode === 'puzzle') board.autoSolve(); else if (mode === 'flight') rush = true; };
+const drawSpeed = () => { $('speedIn').value = speed; $('speedOut').textContent = speed.toFixed(2) + '×'; }; drawSpeed();
+const setSpeed = (v) => { speed = clamp(+v || SPEED, 0.5, 4); drawSpeed(); try { localStorage.setItem(SPEED_KEY, speed); } catch { /* private mode */ } };
+$('speedIn').oninput = (e) => setSpeed(e.target.value); $('speedOut').onclick = () => setSpeed(SPEED);
+const mute = (m) => { save.muted = m; audio.setMuted(m); $('mute').setAttribute('aria-pressed', m); }; mute(!!save.muted);
+$('mute').onclick = () => { audio.unlock(); mute(!save.muted); persist(); };
+
+const gl = $('gl');
+gl.addEventListener('pointerdown', (e) => {
+  audio.unlock(); if (e.button > 0) return;
+  if (mode === 'puzzle') { if (board.down(e.pointerId, e.clientX, e.clientY, e.pointerType !== 'mouse')) { try { gl.setPointerCapture(e.pointerId); } catch { /* synthetic */ } } return; }
+  if (['flight', 'arrive', 'finale', 'title'].includes(mode)) {
+    const hit = world.pick({ x: e.clientX / W * 2 - 1, y: 1 - e.clientY / H * 2 }, stage.camera);
+    if (hit) { hit.onTap?.(); fx.burst(e.clientX, e.clientY, { shapes: ['star', 'heart'], n: 12 }); } else { fx.burst(e.clientX, e.clientY, { n: 5, size: 7, speed: 130, shapes: ['dot'], gravity: 100 }); if (mode !== 'title') audio.sfx('pop', { volume: 0.4 }); }
+  }
+});
+gl.addEventListener('pointermove', (e) => { board.move(e.pointerId, e.clientX, e.clientY); if (mode === 'puzzle' && e.pointerType === 'mouse') gl.style.cursor = board.held.size ? 'grabbing' : 'grab'; else gl.style.cursor = ''; });
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) gl.addEventListener(t, (e) => board.up(e.pointerId));
+for (const t of ['contextmenu', 'gesturestart', 'touchmove']) addEventListener(t, (e) => { if (e.target.id !== 'speedIn') e.preventDefault(); }, { passive: false }); // the slider needs its own touch drag
+addEventListener('resize', () => { resize(); });
+
+/* ---- frame loop ---- */
+let last = 0; const pace = { frames: [], refresh: 1 / 60 }; const perf = { frames: 0, long: 0, worst: 0 };
+function frame(now) {
+  requestAnimationFrame(frame); const raw = Math.min(0.25, (now - last) / 1000); last = now; const real = Math.min(raw, 0.05);
+  const dt = real; // display timestamps are already even; smoothing them would add judder
+  wipe += clamp(wipeTo - wipe, -dt / 1.1, dt / (WIPE - 0.35)); stage.grade.uniforms.wipe.value = wipe;
+  if (!world) return; const cam = stage.camera;
+  if (mode !== 'puzzle' && mode !== 'load') { time += dt; speedNow += (speed - speedNow) * Math.min(1, dt * 4); const riding = mode === 'flight' || mode === 'arrive'; clock += dt * (rush && mode === 'flight' && clock < world.path.duration - 4 * speedNow ? Math.max(6, speedNow) : riding ? speedNow : 1); }
+  if (mode === 'flight') { world.path.apply(cam, clock); perf.frames++; if (raw > 0.034) perf.long++; perf.worst = Math.max(perf.worst, raw); }
+  else if (mode === 'arrive') world.arrive ? world.arrive.apply(cam, clock) : world.path.apply(cam, 0);
+  else if (mode === 'finale') world.path.apply(cam, world.path.duration);
+  else if (mode !== 'cover') world.path.apply(cam, 0);
+  if (mode !== 'puzzle' && mode !== 'cover' && mode !== 'load') world.update(time, dt, cam);
+  if (mode === 'puzzle' && board.interactive && raw < 0.05) { const f = pace.frames; f.push(raw); if (f.length >= 90) { pace.refresh = clamp(f.sort((a, b) => a - b)[45], 1 / 240, 1 / 58); f.length = 0; } }
+  if (mode === 'puzzle' || mode === 'opening' || (mode === 'cover' && board.at)) {
+    if (mode === 'opening') { stage.grade.uniforms.wipe.value = 0; stage.render(pic); }
+    board.update(dt); stage.renderer.setRenderTarget(null); board.render(stage.renderer); if (wipe > 0.001) coverPuzzle();
+    if (mode === 'puzzle' && board.interactive && now - lastTouch > 40000) { $('hint').classList.add('nudge'); lastTouch = now; }
+  } else if (mode !== 'load') { stage.render(); if (mode === 'flight' || mode === 'arrive' || mode === 'title') settle(raw); }
+  fx.update(dt); if (wake && clock >= (typeof wake.s === 'function' ? wake.s() : wake.s)) { const { ok } = wake; wake = null; ok(); }
+}
+/** Finds the sharpest picture this device can draw without missing display refreshes. */
+function settle(raw) {
+  const f = pace.frames; if (raw > 0.2) return; f.push(raw); if (f.length < 50) return; const s = [...f].sort((a, b) => a - b), late = f.filter((x) => x > pace.refresh * 1.45).length / f.length, mid = s[25]; f.length = 0;
+  const floor = Math.min(maxRatio, pace.refresh < 0.012 && mid < 0.0175 ? 1.25 : 0.7); // on 90-120 Hz screens stay crisp; below 60 fps speed matters more
+  if (late > 0.16 && ratio > floor) { ratio = Math.max(floor, ratio * (mid > 0.026 ? 0.75 : 0.88)); sizeForScreen(); }
+}
+/** the same puffs, drawn over the puzzle table */
+const over = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null);
+function coverPuzzle() {
+  const m = stage.grade, r = stage.renderer, u = over.material?.uniforms ?? {};
+  if (!u.wipe) {
+    const uniforms = { t: { value: null }, sat: { value: 1 }, vig: { value: 0 }, asp: { value: 1 }, wipe: { value: 0 }, wa: m.uniforms.wa, wb: m.uniforms.wb, time: m.uniforms.time };
+    const fragmentShader = m.fragmentShader.replace('vec3 c = texture2D(t, v).rgb;', 'vec3 c = vec3(0.); float A = 0.;').replace('c = mix(c, mix(wb, wa, clamp(shade, 0., 1.)), a);', 'A = a; c = mix(wb, wa, clamp(shade, 0., 1.));').replace('gl_FragColor = vec4(c, 1.);', 'gl_FragColor = vec4(c, A);');
+    over.material = new THREE.ShaderMaterial({ uniforms, vertexShader: m.vertexShader, fragmentShader, transparent: true, depthTest: false, depthWrite: false }); over.frustumCulled = false;
+  }
+  over.material.uniforms.wipe.value = wipe; over.material.uniforms.asp.value = W / H; const a = r.autoClear; r.autoClear = false; r.render(over, board.cam); r.autoClear = a;
+}
+
+window.game = { get speed() { return speedNow; }, get wipe() { return wipe; }, get mode() { return mode; }, get idx() { return idx; }, get clock() { return clock; }, get ratio() { return ratio; }, board, perf, stage, save, get world() { return world; }, /** for tests */ skipTo(s) { clock = s; } };
+resize(); requestAnimationFrame(frame); goTitle().catch((e) => { console.error(e); $('fail').hidden = false; });

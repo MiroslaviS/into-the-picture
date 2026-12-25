@@ -1,0 +1,41 @@
+# Into the Picture
+
+A 3D jigsaw game for children of about 5 to 8. Solve the picture, it comes alive, and the camera flies into it.
+Five worlds: Sunny Meadow, Mushroom Forest, Coral Reef, Candy Peaks, Sky Islands.
+
+## Play
+
+    npm start        # then open http://localhost:5173
+
+No build step and no downloads: three.js is in `vendor/`, and every model, texture and sound is made in code.
+
+- Drag pieces onto the board. They snap in when close, and never need turning.
+- 12, 24 or 40 pieces, chosen on the start screen.
+- Eye button: show the picture more strongly. Bulb: help with one piece. House: back to the start.
+- Tap animals and things during the flight, they react.
+- Progress, including a half-finished puzzle, is kept in the browser.
+
+**Dev shortcut:** open the game with `#dev` at the end of the address. A lightning button solves the puzzle, or skips
+ahead in a flight; every world is open and saved progress is left alone.
+The slider sets the flight speed (0.5 to 4, normally 1.25) and is remembered on that device; tap the number to reset it.
+The default is `SPEED` in `src/main.js`.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `src/main.js` | game flow, input, frame loop |
+| `src/puzzle/` | cutting the pieces, the board, dragging and snapping |
+| `src/engine/` | rendering, per-world light and fog, the smooth camera rail |
+| `src/kit.js` | shared modelling kit |
+| `src/worlds/` | the five worlds; `WORLD_GUIDE.md` explains how to add one |
+| `src/audio.js` | all music and sounds |
+
+## Checking changes
+
+    npm install && npx playwright install chromium
+    node tools/shot.mjs meadow strip      # look at a flight as a contact sheet (more modes in the file)
+    node tools/shot.mjs meadow check      # draw calls, triangles, camera comfort, collisions
+    node tools/flows.mjs                  # puzzle edge cases: wrong drops, touch, resume, rotation, seamless opening
+    node tools/play.mjs 40 1 1280 800     # plays a round with a real mouse, screenshots at each step
+    node tools/journey.mjs                # whole journey in a real window, times every frame (about 5 minutes)

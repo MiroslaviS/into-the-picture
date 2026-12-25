@@ -1,0 +1,29 @@
+<!DOCTYPE html><meta charset="utf-8"><title>World viewer</title>
+<style>html,body{margin:0;background:#222;overflow:hidden}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<script type="module">
+// Dev page. viewer.html?world=meadow plays arrive + flight in a loop. tools/shot.mjs drives it through window.api.
+import * as THREE from 'three'; import { Stage } from './src/engine/stage.js';
+const q = new URLSearchParams(location.search), id = q.get('world') ?? 'meadow', W = +(q.get('w') ?? innerWidth), H = +(q.get('h') ?? innerHeight);
+const stage = new Stage(document.getElementById('c')); stage.setCanvasSize(W, H, 1); document.getElementById('c').style.cssText = `width:${W}px;height:${H}px`; stage.setSize(W, H, 1);
+const t0 = performance.now(); const def = (await import(`./src/worlds/${id}.js`)).default; const sounds = [];
+const world = await stage.load(def, { sfx: (n) => sounds.push(n) }); const buildMs = Math.round(performance.now() - t0); stage.use(world);
+const at = (phase, t) => { const cam = stage.camera; phase === 'arrive' && world.arrive ? world.arrive.apply(cam, t) : world.path.apply(cam, t); };
+const run = (time) => { for (let i = 30; i >= 0; i--) world.update(time - i / 30, 1 / 30, stage.camera); };
+window.api = {
+  info: () => ({ id, buildMs, duration: world.path.duration, arriveDuration: world.arrive?.duration ?? 0, flight: world.path.stats(), arrive: world.arrive?.stats(), tappables: world.tappables.length }),
+  shot(phase, t) { at(phase, t); run(phase === 'arrive' ? t : t + 6); at(phase, t); stage.render(); const i = stage.renderer.info; return { calls: i.render.calls, tris: i.render.triangles }; },
+  /** free camera */ look(p, l, t = 6, fov) { const c = stage.camera; c.position.set(...p); c.up.set(0, 1, 0); c.lookAt(...l); c.updateMatrixWorld(); run(t); if (fov) world.def = { ...def, fov }; stage.render(); world.def = def; return {}; },
+  /** taps every tappable and shows the moment `after` seconds later at flight time t */
+  tap(t, after = 0.35) { at('flight', t); run(t + 6); for (const x of world.tappables) x.onTap?.(); for (let i = 0; i < after * 60; i++) world.update(t + 6 + i / 60, 1 / 60, stage.camera); stage.render(); return [...new Set(sounds)]; },
+  /** how near does the camera pass to solid things? */
+  clearance(phase = 'flight', n = 90) {
+    const P = phase === 'arrive' ? world.arrive : world.path; if (!P) return []; const rc = new THREE.Raycaster(); rc.far = 1.2; const out = []; const objs = []; world.scene.traverse((o) => { if (o.isMesh && !o.userData.noHit && o.visible) objs.push(o); });
+    world.scene.updateMatrixWorld(true); const dirs = []; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) dirs.push(new THREE.Vector3(x, y, z).normalize());
+    for (let i = 0; i <= n; i++) { const t = i / n * P.duration; P.apply(stage.camera, t); world.update(t + 6, 1 / 30, stage.camera); let m = 9, name = ''; const near = objs.filter((o) => { const b = o.boundingSphere ?? o.geometry.boundingSphere ?? (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere); const s = b.clone().applyMatrix4(o.matrixWorld); return s.distanceToPoint(stage.camera.position) < 1.2; });
+      for (const d of dirs) { rc.set(stage.camera.position, d); const h = rc.intersectObjects(near, false)[0]; if (h && h.distance < m) { m = h.distance; name = h.object.name || h.object.parent?.name || h.object.type; } } if (m < 0.8) out.push({ t: +t.toFixed(1), dist: +m.toFixed(2), name }); } return out; },
+  perf(seconds = 3) { return new Promise((ok) => { const T = []; let a = performance.now(); const gl = stage.renderer.getContext(), px = new Uint8Array(4); let i = 0; const n = 60; const step = () => { const t = i / n * world.path.duration; at('flight', t); world.update(t + 6, 1 / 60, stage.camera); a = performance.now(); stage.render(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); T.push(performance.now() - a); if (++i < n) setTimeout(step); else { T.sort((x, y) => x - y); ok({ medianMs: +T[n >> 1].toFixed(1), p95Ms: +T[Math.floor(n * 0.95)].toFixed(1) }); } }; step(); }); },
+};
+if (!q.has('manual')) { const s = performance.now(); const loop = () => { const A = world.arrive?.duration ?? 0, t = (performance.now() - s) / 1000 % (A + world.path.duration); t < A ? at('arrive', t) : at('flight', t - A); world.update(t, 1 / 60, stage.camera); stage.render(); requestAnimationFrame(loop); }; loop(); }
+window.ready = true;
+</script>
