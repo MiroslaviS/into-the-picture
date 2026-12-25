@@ -25,6 +25,9 @@
   <nav id="map" aria-label="Worlds"></nav>
 </main>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="pipface" viewBox="0 0 32 32"><path d="M7 11h5.2a3.6 3.6 0 1 1 5.6 0H23a1.5 1.5 0 0 1 1.5 1.5v4.7a3.6 3.6 0 1 1 0 5.6v4.7A1.5 1.5 0 0 1 23 29H7a1.5 1.5 0 0 1-1.5-1.5v-4.9a3 3 0 1 0 0-5.2v-4.9A1.5 1.5 0 0 1 7 11z" fill="#ff8c2a"/><circle cx="11.7" cy="18" r="2.9" fill="#fff"/><circle cx="18.3" cy="18" r="2.9" fill="#fff"/><circle cx="12.1" cy="18.2" r="1.6" fill="#2a1c50"/><circle cx="17.9" cy="18.2" r="1.6" fill="#2a1c50"/><path d="M11.5 23h7a3.5 3.5 0 0 1-7 0z" fill="#7a1d3a"/></symbol></svg>
+<div id="hand" class="off" aria-hidden="true"><i></i><svg viewBox="0 0 64 80"><path d="M25 8a6.5 6.5 0 0 1 13 0v25l14.5 4.2c4.6 1.3 7.5 5.3 7 10l-1.8 16.5C56.8 72.5 50.5 78 42 78h-6c-5.5 0-10-2.3-13.2-6.7L6.5 49.5c-2.2-3-1.7-6.7.9-8.7 2.5-1.9 6-1.6 8.2.7L25 51z" fill="#fff" stroke="#3b2a4d" stroke-width="4" stroke-linejoin="round"/><path d="M38 34v12M48 37v10" stroke="#3b2a4d" stroke-width="3" stroke-linecap="round"/></svg></div>
+
 <div id="hud">
   <button id="home" class="round" aria-label="Back to the start"><svg viewBox="0 0 24 24"><path d="M12 3.2 2.8 11.4c-.5.5-.2 1.3.5 1.3H5v6.6c0 .9.7 1.6 1.6 1.6h3.2v-5.2h4.4v5.2h3.2c.9 0 1.6-.7 1.6-1.6v-6.6h1.7c.7 0 1-.8.5-1.3z"/></svg></button>
   <button id="eye" class="round" aria-label="Show the picture on the board" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 5C6.5 5 2.7 9.6 1.7 11.4c-.2.4-.2.8 0 1.2C2.7 14.4 6.5 19 12 19s9.3-4.6 10.3-6.4c.2-.4.2-.8 0-1.2C21.3 9.6 17.5 5 12 5zm0 11.3a4.3 4.3 0 1 1 0-8.6 4.3 4.3 0 0 1 0 8.6zm0-2.1a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"/></svg></button>
@@ -32,6 +35,7 @@
   <div id="speed" hidden><input id="speedIn" type="range" min="0.5" max="4" step="0.05" aria-label="Flight speed"><button id="speedOut" aria-label="Back to the normal speed"></button></div>
   <span class="gap"></span>
   <button id="cheat" class="round" aria-label="Developer shortcut: solve or skip ahead" hidden><svg viewBox="0 0 24 24"><path d="M13.6 2 4.8 13.4c-.4.5 0 1.2.6 1.2h5l-1.3 7.2c-.1.7.7 1.1 1.2.5l8.9-11.6c.4-.5 0-1.2-.6-1.2h-5l1.3-7c.1-.7-.8-1.1-1.3-.5z"/></svg></button>
+  <div id="pip" class="round off" role="img" aria-label="Find Pip, the hidden puzzle piece"><svg viewBox="0 0 32 32"><use href="#pipface"/></svg></div>
   <button id="hint" class="round" aria-label="Help me with one piece"><svg viewBox="0 0 24 24"><path d="M12 2.2a7 7 0 0 0-4.2 12.6c.8.6 1.2 1.3 1.2 2.2h6c0-.9.4-1.6 1.2-2.2A7 7 0 0 0 12 2.2zM9 18.3h6v1.2c0 1.3-1.3 2.5-3 2.5s-3-1.2-3-2.5z"/></svg></button>
   <button id="mute" class="round" aria-label="Sound on or off" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9.5v5c0 .6.4 1 1 1h3l4.3 3.7c.7.6 1.7.1 1.7-.8V5.6c0-.9-1-1.4-1.7-.8L7 8.5H4c-.6 0-1 .4-1 1z"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="off" d="m16.5 9.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
 </div>

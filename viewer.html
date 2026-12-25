@@ -25,5 +25,6 @@ window.api = {
   perf(seconds = 3) { return new Promise((ok) => { const T = []; let a = performance.now(); const gl = stage.renderer.getContext(), px = new Uint8Array(4); let i = 0; const n = 60; const step = () => { const t = i / n * world.path.duration; at('flight', t); world.update(t + 6, 1 / 60, stage.camera); a = performance.now(); stage.render(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); T.push(performance.now() - a); if (++i < n) setTimeout(step); else { T.sort((x, y) => x - y); ok({ medianMs: +T[n >> 1].toFixed(1), p95Ms: +T[Math.floor(n * 0.95)].toFixed(1) }); } }; step(); }); },
 };
 if (!q.has('manual')) { const s = performance.now(); const loop = () => { const A = world.arrive?.duration ?? 0, t = (performance.now() - s) / 1000 % (A + world.path.duration); t < A ? at('arrive', t) : at('flight', t - A); world.update(t, 1 / 60, stage.camera); stage.render(); requestAnimationFrame(loop); }; loop(); }
+Object.assign(window.api, { world, stage, THREE });
 window.ready = true;
 </script>
